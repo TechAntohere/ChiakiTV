@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- connection test: Wi-Fi signal and link speed on Android 11 and older (12+ reads them from the network) -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- DualSense wireless (BT HID) feedback stack -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Android 11: no prompt, granted at install. sendData / setReport / getReport need ADMIN, the device list and report broadcasts need BLUETOOTH -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <application
+        android:name="com.metallic.chiaki.ChiakiTvApp"
+        android:allowBackup="true"
+        android:banner="@drawable/tv_banner"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme"
+        android:localeConfig="@xml/locales_config"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:isGame="true"
+        android:appCategory="game"
+        tools:ignore="GoogleAppIndexingWarning">
+
+        <!-- Like Moonlight: a game for Android TV / the SoC, but the OS may never downscale or frame-cap the stream -->
+        <meta-data
+            android:name="android.game_mode_config"
+            android:resource="@xml/game_mode_config" />
+        <meta-data
+            android:name="com.android.graphics.intervention.wm.allowDownscale"
+            android:value="false" />
+
+        <provider
+            android:authorities="${applicationId}.fileprovider"
+            android:name="androidx.core.content.FileProvider"
+            android:grantUriPermissions="true"
+            android:exported="false">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/filepaths"
+                />
+        </provider>
+
+        <activity
+            android:name="com.metallic.chiaki.cloudpadui.CloudPadHomeActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|uiMode"
+            android:screenOrientation="userLandscape">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name="com.metallic.chiaki.stream.StreamActivity"
+            android:exported="false"
+            android:theme="@style/StreamTheme"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize"
+            android:screenOrientation="userLandscape"
+            android:supportsPictureInPicture="true"
+            android:preferMinimalPostProcessing="true"/>
+        <!-- preferMinimalPostProcessing: ask the TV for its game picture mode (ALLM) while streaming - no motion
+             smoothing / picture processing, which adds display lag and uneven motion (Moonlight does the same) -->
+
+        <service
+            android:name="com.metallic.chiaki.stream.StreamBackgroundService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <!-- DualSense wireless: captures system audio for the controller
+             speaker / headphone-jack output path. -->
+        <service
+            android:name="com.metallic.chiaki.stream.ControllerSystemAudioService"
+            android:foregroundServiceType="mediaProjection"
+            android:exported="false" />
+
+        <!-- DualSense wireless: keeps the BT HID output-report bridge alive
+             while streaming. -->
+        <service
+            android:name="com.metallic.chiaki.stream.ControllerBtForegroundService"
+            android:foregroundServiceType="connectedDevice"
+            android:exported="false" />
+        <!-- Backup import over adb (Android TV has no document picker): only the shell can send it (DUMP). -->
+        <receiver
+            android:name="com.metallic.chiaki.cloudpadui.data.AdbImportReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="com.chiakitv.app.ADB_IMPORT_SETTINGS" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

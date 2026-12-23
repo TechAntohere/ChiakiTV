@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Game: the DS4 silhouette, path as in the reference icon (64 grid) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="64" android:viewportHeight="64">
+  <path android:fillColor="#FFFFFFFF"
+      android:fillType="evenOdd"
+      android:pathData="M27.652 21.14c-2.271-1.405-4.487-3.244-7.081-3.244-4.201 0-8.02 3.524-8.273 7.814h-.005S10.12 38.61 9.88 42.363c-.237 3.742 3.358 3.742 4.479 3.742 1.463 0 3.82-.631 5.02-2.067 2.175-2.640 3.550-4.991 4.910-7.516h15.423c1.359 2.525 2.732 4.877 4.908 7.516 1.202 1.436 3.559 2.067 5.022 2.067 1.117 0 4.713 0 4.476-3.742-.237-3.753-2.410-16.653-2.410-16.653h-.004c-.253-4.290-4.072-7.814-8.273-7.814-2.596 0-4.813 1.839-7.081 3.245h-8.700z"/>
+</vector>

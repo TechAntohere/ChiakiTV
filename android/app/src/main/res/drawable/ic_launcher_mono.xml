@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- themed icon: the art's triangle, circle and controller as outlines (628 px design in the inner 72 dp) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="942" android:viewportHeight="942">
+    <group android:translateX="157" android:translateY="157">
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="12" android:fillColor="#00000000"
+            android:pathData="M313,58 L282,112 H344 Z" />
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="12" android:fillColor="#00000000"
+            android:pathData="M343,175 A30,30 0 1,1 283,175 A30,30 0 1,1 343,175 Z" />
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="18" android:strokeLineJoin="round" android:fillColor="#00000000"
+            android:pathData="M175,255 C200,240 240,240 268,262 L360,262 C388,240 428,240 453,255 C475,270 490,320 500,380 C508,430 510,470 500,488 C488,505 455,500 440,488 C425,470 410,430 395,412 C385,402 375,400 360,400 L268,400 C253,400 243,402 233,412 C218,430 203,470 188,488 C173,500 140,505 128,488 C118,470 120,430 128,380 C138,320 153,270 175,255 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M265,305h22v72h-22z M337,305h22v72h-22z" />
+    </group>
+</vector>

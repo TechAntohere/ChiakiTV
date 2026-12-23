@@ -1,0 +1,34 @@
+name: Feature request
+description: Suggest an idea for Chiaki TV
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to do?
+      description: The problem or wish first, then your idea for how it could work.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Remote Play
+        - Cloud
+        - DualSense / controllers
+        - Home screen / menus
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Screenshots, how another app does it, your device.
+  - type: checkboxes
+    id: build
+    attributes:
+      label: Contributing
+      options:
+        - label: I'd like to build this myself (read CONTRIBUTING.md first and wait for a go-ahead).

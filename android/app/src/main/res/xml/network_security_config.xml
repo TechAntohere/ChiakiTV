@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Everything keeps Android's default (HTTPS only, system CAs), except Sony's PS4 package host, which serves plain
+     HTTP only. MenuMusic reads PS4 menu music from it and checks every byte against the digest in the game's version
+     file, which comes over HTTPS pinned to Sony's root. -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">gs2.ww.prod.dl.playstation.net</domain>
+    </domain-config>
+</network-security-config>

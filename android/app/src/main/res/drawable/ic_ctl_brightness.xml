@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lightbar brightness: a sun, drawn as the other controller-card icons are (white 1.6 strokes, round ends) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6"
+        android:pathData="M12,8.2 A3.8,3.8 0 1,1 11.99,8.2 Z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:pathData="M12,2.6 L12,4.4 M12,19.6 L12,21.4 M2.6,12 L4.4,12 M19.6,12 L21.4,12 M5.35,5.35 L6.62,6.62 M17.38,17.38 L18.65,18.65 M5.35,18.65 L6.62,17.38 M17.38,6.62 L18.65,5.35" />
+</vector>

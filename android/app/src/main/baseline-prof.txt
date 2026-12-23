@@ -1,0 +1,15 @@
+# CloudPad baseline profile: code compiled ahead of time at install, so the launcher's first scrolls,
+# tab switches and animations don't run interpreted / JIT (the Mi TV's 4 small 32-bit cores measured a
+# 53 ms median home frame uncompiled). Merged with the Compose / TV libraries' own profiles.
+# Sideloaded APKs only get this when dexopt runs; after `adb install` force it with:
+#   adb shell cmd package compile -m speed-profile -f com.chiakitv.app
+HSPLcom/metallic/chiaki/cloudpadui/**;->**(**)**
+Lcom/metallic/chiaki/cloudpadui/**;
+HSPLcom/metallic/chiaki/stream/**;->**(**)**
+Lcom/metallic/chiaki/stream/**;
+HSPLcom/metallic/chiaki/session/**;->**(**)**
+Lcom/metallic/chiaki/session/**;
+HSPLcom/metallic/chiaki/lib/**;->**(**)**
+Lcom/metallic/chiaki/lib/**;
+HSPLcom/metallic/chiaki/cloudplay/**;->**(**)**
+Lcom/metallic/chiaki/cloudplay/**;

@@ -1,0 +1,1018 @@
+package com.metallic.chiaki.lib
+
+import android.os.Parcelable
+import android.util.Log
+import android.view.Surface
+import kotlinx.parcelize.Parcelize
+import java.lang.Exception
+import java.net.InetSocketAddress
+import kotlin.math.abs
+
+enum class Target(val value: Int)
+{
+	PS4_UNKNOWN(0),
+	PS4_8(800),
+	PS4_9(900),
+	PS4_10(1000),
+	PS5_UNKNOWN(1000000),
+	PS5_1(1000100);
+
+	companion object
+	{
+		@JvmStatic
+		fun fromValue(value: Int) = values().firstOrNull { it.value == value } ?: PS4_10
+	}
+
+	val isPS5 get() = value >= PS5_UNKNOWN.value
+}
+
+enum class VideoResolutionPreset(val value: Int)
+{
+	RES_360P(1),
+	RES_540P(2),
+	RES_720P(3),
+	RES_1080P(4),
+	RES_1440P(5),
+	RES_2160P(6)
+}
+
+enum class VideoFPSPreset(val value: Int)
+{
+	FPS_30(30),
+	FPS_60(60)
+}
+
+enum class Codec(val value: Int)
+{
+	CODEC_H264(0),
+	CODEC_H265(1),
+	CODEC_H265_HDR(2)
+}
+
+@Parcelize
+data class ConnectVideoProfile(
+	val width: Int,
+	val height: Int,
+	val maxFPS: Int,
+	val bitrate: Int,
+	val codec: Codec
+): Parcelable
+{
+	companion object
+	{
+		fun preset(resolutionPreset: VideoResolutionPreset, fpsPreset: VideoFPSPreset, codec: Codec)
+				= ChiakiNative.videoProfilePreset(resolutionPreset.value, fpsPreset.value, codec)
+	}
+}
+
+@Parcelize
+data class ConnectInfo(
+	val ps5: Boolean,
+	val host: String,
+	val registKey: ByteArray,
+	val morning: ByteArray,
+	val videoProfile: ConnectVideoProfile,
+	// Applies to every session type (Remote Play, PS Cloud, Game Catalog) — see
+	// AndroidChiakiVideoDecoder.adaptive_frame_pacing_enabled in video-decoder.c.
+	val adaptiveFramePacingEnabled: Boolean = false,
+	// Cloud streaming fields (optional, null for remote play)
+
+	val serviceType: String? = null, // "psnow" or "pscloud"
+	val cloudGamePlatform: String? = null, // "ps3", "ps4", or "ps5"
+	val cloudLaunchSpec: String? = null,
+	val cloudHandshakeKey: String? = null,
+	val cloudSessionId: String? = null,
+	val cloudPort: Int = 0,
+	val cloudPsnWrapperType: Int = 0,
+	val cloudMtuIn: Int = 0,
+	val cloudMtuOut: Int = 0,
+	val cloudRttUs: Long = 0L,
+	// Identifies the game this cloud session is streaming, kept alongside the (short-lived)
+	// allocation fields above so an in-stream "refresh" can re-run the same allocation flow
+	// for the same game later, without needing to go back through the Catalog/Library screen.
+	val cloudGameIdentifier: String? = null,
+	val cloudGameName: String? = null,
+	val cloudOwnedEntitlementId: String? = null,
+	// Stable CloudGame.productId for this session's game — kept separate from
+	// cloudGameIdentifier (which may be a normalized/rescued stream identifier) so playtime
+	// tracking keys against the same productId used by favorites/streamability overrides.
+	val cloudGameProductId: String? = null,
+	// PSN Remote Play fields (for holepunch connections)
+	val duid: String? = null,
+	val psnToken: String? = null,
+	val psnAccountId: String? = null, // base64-encoded 8-byte account ID
+	// base64-encoded 8-byte account ID of a DISTINCT second console user, used to bind
+	// multiplayer controller slot >=1 (0x0068). Must be signed in on the PS5. null = unset.
+	val psnAccountIdPlayer2: String? = null,
+	val holepunchSessionPtr: Long = 0L,
+	val autoRegist: Boolean = false, // true for PSN auto-registration via holepunch
+	/** Remote Play's low latency mode: no decoded frames held back, less waiting sound, video straight to the screen */
+	val lowLatency: Boolean = false
+): Parcelable
+
+/** Which of the three session flows a [ConnectInfo] represents. There's no explicit flag for
+ *  this on the wire — it's inferred the same way [com.metallic.chiaki.stream.StreamViewModel]
+ *  already does for its connection header text. */
+enum class StreamSessionType { REMOTE_PLAY, CATALOG_PSNOW, LIBRARY_PSCLOUD }
+
+val ConnectInfo.sessionType: StreamSessionType get() = when
+{
+	cloudSessionId.isNullOrBlank() -> StreamSessionType.REMOTE_PLAY
+	serviceType == "pscloud" -> StreamSessionType.LIBRARY_PSCLOUD
+	else -> StreamSessionType.CATALOG_PSNOW
+}
+
+/** Device info returned by PSN holepunch device listing */
+data class PsnDevice(
+	val type: Int,
+	val deviceName: String,
+	val deviceUid: ByteArray,
+	val remoteplayEnabled: Boolean
+)
+{
+	val duidHex: String get() = deviceUid.joinToString("") { "%02x".format(it) }
+	val isPS5: Boolean get() = type == 1
+}
+
+data class SessionMetrics(
+	val width: Int,
+	val height: Int,
+	val fps: Float,
+	val decodedFps: Float,
+	val bitrate: Double,
+	val ping: Double,
+	val latency: Double,
+	val packetLoss: Double,
+	val decodeTime: Double,
+	val drops: Long
+)
+
+/** High-priority (DSCP EF) marking on stream sockets, from the next stream on. */
+fun setStreamPacketPriority(enabled: Boolean) = ChiakiNative.setTakionQos(enabled)
+/** Raised priority for the packet-receive, input-send, send-buffer and congestion threads, from the next stream on. */
+fun setStreamThreadPriority(enabled: Boolean) = ChiakiNative.setStreamThreadPriority(enabled)
+
+private class ChiakiNative
+{
+	data class CreateResult(var errorCode: Int, var ptr: Long)
+	companion object
+	{
+		init
+		{
+			System.loadLibrary("chiaki-jni")
+		}
+		@JvmStatic external fun initNativeSsl(cacheDir: String)
+		@JvmStatic external fun setTakionQos(enabled: Boolean)
+		@JvmStatic external fun setStreamThreadPriority(enabled: Boolean)
+		@JvmStatic external fun errorCodeToString(value: Int): String
+		@JvmStatic external fun quitReasonToString(value: Int): String
+		@JvmStatic external fun quitReasonIsError(value: Int): Boolean
+		@JvmStatic external fun videoProfilePreset(resolutionPreset: Int, fpsPreset: Int, codec: Codec): ConnectVideoProfile
+		@JvmStatic external fun sessionCreate(result: CreateResult, connectInfo: ConnectInfo, logFile: String?, logVerbose: Boolean, javaSession: Session)
+		@JvmStatic external fun sessionFree(ptr: Long)
+		@JvmStatic external fun sessionStart(ptr: Long): Int
+		@JvmStatic external fun sessionStop(ptr: Long): Int
+		@JvmStatic external fun sessionJoin(ptr: Long): Int
+		@JvmStatic external fun sessionSetSurface(ptr: Long, surface: Surface?)
+		@JvmStatic external fun sessionSetControllerState(ptr: Long, controllerState: ControllerState)
+		@JvmStatic external fun sessionSetControllerStateForId(ptr: Long, controllerId: Int, controllerState: ControllerState)
+		@JvmStatic external fun sessionSetControllerConnected(ptr: Long, controllerId: Int, connected: Boolean): Int
+		@JvmStatic external fun sessionSetMultiplayerPasscode(ptr: Long, controllerId: Int, pin: String): Int
+		@JvmStatic external fun sessionSetMultiplayerAccount(ptr: Long, controllerId: Int, account: ByteArray?): Int
+		@JvmStatic external fun sessionSendAudioOutputState(ptr: Long, headphones: Boolean): Int
+		@JvmStatic external fun sessionSendAudioCapabilityState(ptr: Long, availableBits: Int): Int
+		/** PS Now PS4 titles: open Application Saved Data Management (SAVE_DATA deep link). */
+		@JvmStatic external fun sessionOpenSavedData(ptr: Long): Int
+		/** PS5 cloud: a raw "psaction:" deep link (background / overlay state, accessibility). */
+		@JvmStatic external fun sessionSendRawDeepLink(ptr: Long, text: String): Int
+		@JvmStatic external fun sessionSetAudio3d(ptr: Long, enabled: Boolean): Int
+		/** HEVC decoder experiments, see video-decoder.h (bit 0 low-latency, bit 1 no max-size keys) */
+		@JvmStatic external fun setVideoDecoderOptions(flags: Int)
+		/** Main audio for the next session: PS5 stereo bitrate, surround channels the output plays (0 / 6 / 8),
+		 *  libopus instead of MediaCodec for Remote Play (surround needs it), PS5 3D Audio for headphones. */
+		@JvmStatic external fun setAudioOptions(stereoKbps: Int, surroundChannels: Int, nativeOpus: Boolean, audio3d: Boolean)
+		/** TEMPORARY Debug experiment for the next session: PS Now PS4 titles as a PS4 client (DUALSHOCK4, Takion v15). */
+		@JvmStatic external fun setPsNowOrbisTest(enabled: Boolean)
+		@JvmStatic external fun sessionSetControllerAudioMirror(ptr: Long, enabled: Boolean)
+		@JvmStatic external fun sessionSetLoginPin(ptr: Long, pin: String)
+			@JvmStatic external fun sessionConnectMicrophone(ptr: Long)
+			@JvmStatic external fun sessionToggleMicrophone(ptr: Long, muted: Boolean)
+			@JvmStatic external fun sessionSendMicFrame(ptr: Long, pcm: ShortArray)
+			@JvmStatic external fun sessionGotoBed(ptr: Long): Int
+
+		@JvmStatic external fun sessionGetMetrics(ptr: Long): SessionMetrics?
+		@JvmStatic external fun discoveryServiceCreate(result: CreateResult, options: DiscoveryServiceOptions, javaService: DiscoveryService)
+		@JvmStatic external fun discoveryServiceFree(ptr: Long)
+		@JvmStatic external fun discoveryServiceWakeup(ptr: Long, host: String, userCredential: Long, ps5: Boolean)
+		@JvmStatic external fun registStart(result: CreateResult, registInfo: RegistInfo, javaLog: ChiakiLog, javaRegist: Regist)
+		@JvmStatic external fun registStop(ptr: Long)
+		@JvmStatic external fun registFree(ptr: Long)
+
+		// Holepunch JNI functions for PSN Remote Play
+		@JvmStatic external fun holepunchListDevices(token: String, consoleType: Int, syncGames: Boolean): Array<PsnDevice>?
+		@JvmStatic external fun holepunchSessionInit(token: String): Long
+		@JvmStatic external fun holepunchSessionCreate(sessionPtr: Long): Int
+		@JvmStatic external fun holepunchSessionLastError(sessionPtr: Long): String
+		@JvmStatic external fun holepunchSessionCreateOffer(sessionPtr: Long): Int
+		@JvmStatic external fun holepunchSessionStart(sessionPtr: Long, duidBytes: ByteArray, consoleType: Int): Int
+		@JvmStatic external fun holepunchSessionPunchHole(sessionPtr: Long, portType: Int): Int
+		@JvmStatic external fun holepunchUpnpDiscover(sessionPtr: Long): Int
+		@JvmStatic external fun holepunchSessionFini(sessionPtr: Long)
+		@JvmStatic external fun holepunchMainThreadCancel(sessionPtr: Long, stopThread: Boolean)
+		@JvmStatic external fun holepunchGetRegistInfoData1(sessionPtr: Long): ByteArray?
+		@JvmStatic external fun holepunchGetRegistInfoData2(sessionPtr: Long): ByteArray?
+		@JvmStatic external fun holepunchGetRegistInfoCustomData1(sessionPtr: Long): ByteArray?
+		@JvmStatic external fun holepunchGetRegistInfoLocalIp(sessionPtr: Long): String?
+	}
+}
+
+/** Holepunch port types */
+object HolepunchPortType
+{
+	const val CTRL = 0
+	const val DATA = 1
+}
+
+/** Console types for holepunch */
+object HolepunchConsoleType
+{
+	const val PS4 = 0
+	const val PS5 = 1
+}
+
+/**
+ * Kotlin wrapper for a native ChiakiHolepunchSession lifecycle.
+ * Manages the holepunch connection steps for PSN Remote Play.
+ */
+class HolepunchSession(token: String)
+{
+	private var nativePtr: Long = ChiakiNative.holepunchSessionInit(token)
+	val isValid: Boolean get() = nativePtr != 0L
+
+	init
+	{
+		Log.i(TAG, "HolepunchSession init: ptr=$nativePtr")
+		if(nativePtr == 0L)
+			throw CreateError(ErrorCode(-1))
+	}
+
+	fun upnpDiscover(): ErrorCode
+	{
+		Log.i(TAG, "upnpDiscover()")
+		val r = ErrorCode(ChiakiNative.holepunchUpnpDiscover(nativePtr))
+		Log.i(TAG, "upnpDiscover() -> $r (success=${r.isSuccess})")
+		return r
+	}
+
+	/** Why the last step failed, in the native layer's words; empty when it gave no reason. */
+	val lastError: String get() = if(nativePtr != 0L) ChiakiNative.holepunchSessionLastError(nativePtr) else ""
+
+	fun create(): ErrorCode
+	{
+		Log.i(TAG, "create()")
+		val r = ErrorCode(ChiakiNative.holepunchSessionCreate(nativePtr))
+		Log.i(TAG, "create() -> $r (success=${r.isSuccess})")
+		return r
+	}
+
+	fun createOffer(): ErrorCode
+	{
+		Log.i(TAG, "createOffer()")
+		val r = ErrorCode(ChiakiNative.holepunchSessionCreateOffer(nativePtr))
+		Log.i(TAG, "createOffer() -> $r (success=${r.isSuccess})")
+		return r
+	}
+
+	fun start(duidBytes: ByteArray, consoleType: Int): ErrorCode
+	{
+		Log.i(TAG, "start(duidBytes=${duidBytes.size} bytes, consoleType=$consoleType)")
+		val r = ErrorCode(ChiakiNative.holepunchSessionStart(nativePtr, duidBytes, consoleType))
+		Log.i(TAG, "start() -> $r (success=${r.isSuccess})")
+		return r
+	}
+
+	fun punchHole(portType: Int): ErrorCode
+	{
+		val portName = if(portType == HolepunchPortType.CTRL) "CTRL" else "DATA"
+		Log.i(TAG, "punchHole($portName)")
+		val r = ErrorCode(ChiakiNative.holepunchSessionPunchHole(nativePtr, portType))
+		Log.i(TAG, "punchHole($portName) -> $r (success=${r.isSuccess})")
+		return r
+	}
+
+	fun cancel(stopThread: Boolean = true)
+	{
+		Log.i(TAG, "cancel(stopThread=$stopThread)")
+		if(nativePtr != 0L)
+			ChiakiNative.holepunchMainThreadCancel(nativePtr, stopThread)
+	}
+
+	fun fini()
+	{
+		Log.i(TAG, "fini() ptr=$nativePtr")
+		if(nativePtr != 0L)
+		{
+			ChiakiNative.holepunchSessionFini(nativePtr)
+			nativePtr = 0L
+		}
+	}
+
+	/** Get the native pointer for passing to session creation */
+	fun getPtr(): Long = nativePtr
+
+	companion object
+	{
+		private const val TAG = "HolepunchSession"
+
+		/**
+		 * List PSN devices associated with the account.
+		 * @param token PSN OAuth2 access token
+		 * @param consoleType HolepunchConsoleType.PS4 or PS5
+		 * @param syncGames whether to sync installed games list
+		 * @return list of PsnDevice or null on error
+		 */
+		fun listDevices(token: String, consoleType: Int, syncGames: Boolean = false): List<PsnDevice>?
+		{
+			val typeName = if(consoleType == HolepunchConsoleType.PS5) "PS5" else "PS4"
+			Log.i(TAG, "listDevices(type=$typeName)")
+			val result = ChiakiNative.holepunchListDevices(token, consoleType, syncGames)?.toList()
+			Log.i(TAG, "listDevices(type=$typeName) -> ${result?.size ?: "null"} devices")
+			result?.forEach { d -> Log.i(TAG, "  device: name=${d.deviceName}, duid=${com.metallic.chiaki.common.LogRedact.id(d.duidHex)}, remoteplay=${d.remoteplayEnabled}") }
+			return result
+		}
+	}
+}
+
+
+/** Initialize native SSL CA bundle for curl+mbedTLS on Android. Call once at app startup. */
+fun initNativeSsl(cacheDir: String) = ChiakiNative.initNativeSsl(cacheDir)
+
+class ErrorCode(val value: Int)
+{
+	override fun toString() = ChiakiNative.errorCodeToString(value)
+	var isSuccess = value == 0
+}
+
+class ChiakiLog(val levelMask: Int, val callback: (level: Int, text: String) -> Unit)
+{
+	companion object
+	{
+		fun formatLog(level: Int, text: String) =
+			"[${when(level)
+				{
+					Level.DEBUG.value -> "D"
+					Level.VERBOSE.value -> "V"
+					Level.INFO.value -> "I"
+					Level.WARNING.value -> "W"
+					Level.ERROR.value -> "E"
+					else -> "?"
+				}
+			}] $text"
+	}
+
+	enum class Level(val value: Int)
+	{
+		DEBUG(1 shl 4),
+		VERBOSE(1 shl 3),
+		INFO(1 shl 2),
+		WARNING(1 shl 1),
+		ERROR(1 shl 0),
+		ALL(0.inv())
+	}
+
+	private fun log(level: Int, text: String)
+	{
+		callback(level, text)
+	}
+
+	fun d(text: String) = log(Level.DEBUG.value, text)
+	fun v(text: String) = log(Level.VERBOSE.value, text)
+	fun i(text: String) = log(Level.INFO.value, text)
+	fun w(text: String) = log(Level.WARNING.value, text)
+	fun e(text: String) = log(Level.ERROR.value, text)
+}
+
+internal fun maxAbs(a: Short, b: Short) = if(abs(a.toInt()) > abs(b.toInt())) a else b
+
+private val CONTROLLER_TOUCHES_MAX = 2 // must be the same as CHIAKI_CONTROLLER_TOUCHES_MAX
+
+data class ControllerTouch(
+	var x: UShort = 0U,
+	var y: UShort = 0U,
+	var id: Byte = -1 // -1 = up
+)
+
+data class ControllerState constructor(
+	var buttons: UInt = 0U,
+	var l2State: UByte = 0U,
+	var r2State: UByte = 0U,
+	var leftX: Short = 0,
+	var leftY: Short = 0,
+	var rightX: Short = 0,
+	var rightY: Short = 0,
+	private var touchIdNext: UByte = 0U,
+	var touches: Array<ControllerTouch> = arrayOf(ControllerTouch(), ControllerTouch()),
+	var gyroX: Float = 0.0f,
+	var gyroY: Float = 0.0f,
+	var gyroZ: Float = 0.0f,
+	var accelX: Float = 0.0f,
+	var accelY: Float = 1.0f,
+	var accelZ: Float = 0.0f,
+	var orientX: Float = 0.0f,
+	var orientY: Float = 0.0f,
+	var orientZ: Float = 0.0f,
+	var orientW: Float = 1.0f
+){
+	companion object
+	{
+		val BUTTON_CROSS 		= (1 shl 0).toUInt()
+		val BUTTON_MOON 		= (1 shl 1).toUInt()
+		val BUTTON_BOX 			= (1 shl 2).toUInt()
+		val BUTTON_PYRAMID 		= (1 shl 3).toUInt()
+		val BUTTON_DPAD_LEFT 	= (1 shl 4).toUInt()
+		val BUTTON_DPAD_RIGHT	= (1 shl 5).toUInt()
+		val BUTTON_DPAD_UP 		= (1 shl 6).toUInt()
+		val BUTTON_DPAD_DOWN 	= (1 shl 7).toUInt()
+		val BUTTON_L1 			= (1 shl 8).toUInt()
+		val BUTTON_R1 			= (1 shl 9).toUInt()
+		val BUTTON_L3			= (1 shl 10).toUInt()
+		val BUTTON_R3			= (1 shl 11).toUInt()
+		val BUTTON_OPTIONS		= (1 shl 12).toUInt()
+		val BUTTON_SHARE 		= (1 shl 13).toUInt()
+		val BUTTON_TOUCHPAD		= (1 shl 14).toUInt()
+		val BUTTON_PS			= (1 shl 15).toUInt()
+		val TOUCHPAD_WIDTH: UShort = 1920U
+		val TOUCHPAD_HEIGHT: UShort = 942U
+	}
+
+	infix fun or(o: ControllerState) = ControllerState(
+		buttons = buttons or o.buttons,
+		l2State = maxOf(l2State, o.l2State),
+		r2State = maxOf(r2State, o.r2State),
+		leftX = maxAbs(leftX, o.leftX),
+		leftY = maxAbs(leftY, o.leftY),
+		rightX = maxAbs(rightX, o.rightX),
+		rightY = maxAbs(rightY, o.rightY),
+		touches = touches.zip(o.touches) { a, b -> if(a.id >= 0) a else b }.toTypedArray(),
+		gyroX = gyroX,
+		gyroY = gyroY,
+		gyroZ = gyroZ,
+		accelX = accelX,
+		accelY = accelY,
+		accelZ = accelZ,
+		orientX = orientX,
+		orientY = orientY,
+		orientZ = orientZ,
+		orientW = orientW
+	)
+
+	override fun equals(other: Any?): Boolean
+	{
+		if(this === other) return true
+		if(javaClass != other?.javaClass) return false
+
+		other as ControllerState
+
+		if(buttons != other.buttons) return false
+		if(l2State != other.l2State) return false
+		if(r2State != other.r2State) return false
+		if(leftX != other.leftX) return false
+		if(leftY != other.leftY) return false
+		if(rightX != other.rightX) return false
+		if(rightY != other.rightY) return false
+		if(touchIdNext != other.touchIdNext) return false
+		if(!touches.contentEquals(other.touches)) return false
+		if(gyroX != other.gyroX) return false
+		if(gyroY != other.gyroY) return false
+		if(gyroZ != other.gyroZ) return false
+		if(accelX != other.accelX) return false
+		if(accelY != other.accelY) return false
+		if(accelZ != other.accelZ) return false
+		if(orientX != other.orientX) return false
+		if(orientY != other.orientY) return false
+		if(orientZ != other.orientZ) return false
+		if(orientW != other.orientW) return false
+
+		return true
+	}
+
+	override fun hashCode(): Int
+	{
+		var result = buttons.hashCode()
+		result = 31 * result + l2State.hashCode()
+		result = 31 * result + r2State.hashCode()
+		result = 31 * result + leftX
+		result = 31 * result + leftY
+		result = 31 * result + rightX
+		result = 31 * result + rightY
+		result = 31 * result + touchIdNext.hashCode()
+		result = 31 * result + touches.contentHashCode()
+		result = 31 * result + gyroX.hashCode()
+		result = 31 * result + gyroY.hashCode()
+		result = 31 * result + gyroZ.hashCode()
+		result = 31 * result + accelX.hashCode()
+		result = 31 * result + accelY.hashCode()
+		result = 31 * result + accelZ.hashCode()
+		result = 31 * result + orientX.hashCode()
+		result = 31 * result + orientY.hashCode()
+		result = 31 * result + orientZ.hashCode()
+		result = 31 * result + orientW.hashCode()
+		return result
+	}
+
+	fun startTouch(x: UShort, y: UShort): UByte? =
+		touches
+			.find { it.id < 0 }
+			?.also {
+				it.id = touchIdNext.toByte()
+				it.x = x
+				it.y = y
+				touchIdNext = ((touchIdNext + 1U) and 0x7fU).toUByte()
+			}?.id?.toUByte()
+
+	fun stopTouch(id: UByte)
+	{
+		touches.find {
+			it.id >= 0 && it.id == id.toByte()
+		}?.let {
+			it.id = -1
+		}
+	}
+
+	fun setTouchPos(id: UByte, x: UShort, y: UShort): Boolean
+		= touches.find {
+			it.id >= 0 && it.id == id.toByte()
+		}?.let {
+			val r = it.x != x || it.y != y
+			it.x = x
+			it.y = y
+			r
+		} ?: false
+}
+
+class QuitReason(val value: Int)
+{
+	override fun toString() = ChiakiNative.quitReasonToString(value)
+
+	val isError = ChiakiNative.quitReasonIsError(value)
+}
+
+sealed class Event
+object ConnectedEvent: Event()
+data class LoginPinRequestEvent(val pinIncorrect: Boolean): Event()
+data class MultiplayerPasscodeRequestEvent(val controllerId: Int): Event()
+/** Outcome of a slot join: 0 = seated; else the console status byte, 0x61 = account not on this console. */
+data class MultiplayerJoinResultEvent(val controllerId: Int, val status: Int): Event()
+data class QuitEvent(val reason: QuitReason, val reasonString: String?): Event()
+data class RumbleEvent(val pad: Int, val left: UByte, val right: UByte): Event()
+data class AutoRegistEvent(val host: RegistHost): Event()
+object HolepunchEvent: Event()
+
+// ---------------------------------------------------------------------------
+// DualSense wireless feedback events.
+//
+// The native lib already emits all of these; they were previously dropped on
+// Android because chiaki-jni.c never bridged them. See the DualSense section
+// of chiaki-jni.c -- the JNI signatures registered there must stay in sync
+// with the `eventXxx` upcalls below.
+// ---------------------------------------------------------------------------
+
+/** Controller lightbar colour. chiaki-ng calls this LED_COLOR. */
+data class LedColorEvent(val pad: Int, val red: Int, val green: Int, val blue: Int): Event()
+data class PlayerIndexEvent(val pad: Int, val playerIndex: Int): Event()
+data class HapticIntensityEvent(val intensity: Int): Event()
+data class TriggerIntensityEvent(val intensity: Int): Event()
+/** The console's motion settings: tilt correction and the 1 deg/s gyroscope dead band (both on by default). */
+data class MotionSettingsEvent(val tiltCorrection: Boolean, val angularVelocityDeadband: Boolean): Event()
+
+/** Adaptive trigger effect descriptors, 10 bytes per trigger. */
+data class TriggerEffectsEvent(
+	val pad: Int,
+	val leftType: Int,
+	val leftData: ByteArray,
+	val rightType: Int,
+	val rightData: ByteArray
+): Event()
+{
+	override fun equals(other: Any?): Boolean
+	{
+		if(this === other) return true
+		if(other !is TriggerEffectsEvent) return false
+		return pad == other.pad
+				&& leftType == other.leftType
+				&& rightType == other.rightType
+				&& leftData.contentEquals(other.leftData)
+				&& rightData.contentEquals(other.rightData)
+	}
+
+	override fun hashCode(): Int
+	{
+		var result = pad
+		result = 31 * result + leftType
+		result = 31 * result + leftData.contentHashCode()
+		result = 31 * result + rightType
+		result = 31 * result + rightData.contentHashCode()
+		return result
+	}
+}
+
+/**
+ * One frame of the raw DualSense haptics audio lane.
+ *
+ * [nativeElapsedRealtimeNs] is CLOCK_BOOTTIME as sampled on the native thread,
+ * matching SystemClock.elapsedRealtimeNanos(). It is captured natively because
+ * the hop to the JVM is enough to smear the timing the BT report scheduler
+ * depends on.
+ */
+data class HapticsFrameEvent(val data: ByteArray, val nativeElapsedRealtimeNs: Long, val pad: Int = 0): Event()
+{
+	override fun equals(other: Any?): Boolean
+	{
+		if(this === other) return true
+		if(other !is HapticsFrameEvent) return false
+		return nativeElapsedRealtimeNs == other.nativeElapsedRealtimeNs && pad == other.pad && data.contentEquals(other.data)
+	}
+
+	override fun hashCode(): Int = 31 * (31 * data.contentHashCode() + nativeElapsedRealtimeNs.hashCode()) + pad
+}
+
+/** The stream's decoded main mix while it is mirrored to the DualSense headphone jacks (the tablet is muted). */
+class MainAudioPcmEvent(val data: ByteArray, val channels: Int, val sampleRate: Int): Event()
+
+/** Decoded controller-speaker PCM from Takion audio channel type 6 + [pad] (the player's controller slot). */
+data class PadSpeakerPcmEvent(val data: ByteArray, val channels: Int, val sampleRate: Int, val pad: Int = 0): Event()
+{
+	override fun equals(other: Any?): Boolean
+	{
+		if(this === other) return true
+		if(other !is PadSpeakerPcmEvent) return false
+		return channels == other.channels && sampleRate == other.sampleRate && pad == other.pad && data.contentEquals(other.data)
+	}
+
+	override fun hashCode(): Int = 31 * (31 * (31 * data.contentHashCode() + channels) + sampleRate) + pad
+}
+
+class CreateError(val errorCode: ErrorCode): Exception("Failed to create a native object: $errorCode")
+
+class Session(connectInfo: ConnectInfo, logFile: String?, logVerbose: Boolean)
+{
+	interface EventCallback
+	{
+		fun sessionEvent(event: Event)
+	}
+
+	private var nativePtr: Long
+	var eventCallback: ((event: Event) -> Unit)? = null
+
+	init
+	{
+		val result = ChiakiNative.CreateResult(0, 0)
+		// the video decoder is configured during the session: hand it the Debug HEVC experiments first
+		// and low latency mode: 0x4 = the pacer holds one frame, 0x8 = less waiting sound (video-decoder.h)
+		ChiakiNative.setVideoDecoderOptions(com.metallic.chiaki.cloudpadui.data.DebugFlags.videoDecoderOptions or
+			(if(connectInfo.lowLatency) 0xC else 0))
+		com.metallic.chiaki.cloudpadui.data.DebugFlags.let { df ->
+			val caps = com.metallic.chiaki.session.AudioOutputCaps
+			ChiakiNative.setAudioOptions(if(df.audio160Kbps) 160 else 64, caps.surroundChannels, df.nativeOpusAudio, caps.audio3d)
+			ChiakiNative.setPsNowOrbisTest(df.psNowOrbisTest)
+		}
+		ChiakiNative.sessionCreate(result, connectInfo, logFile, logVerbose, this)
+		val errorCode = ErrorCode(result.errorCode)
+		if(!errorCode.isSuccess)
+			throw CreateError(errorCode)
+		nativePtr = result.ptr
+	}
+
+	fun start() = ErrorCode(ChiakiNative.sessionStart(nativePtr))
+	fun stop() = ErrorCode(ChiakiNative.sessionStop(nativePtr))
+
+	fun dispose()
+	{
+		if(nativePtr == 0L)
+			return
+		ChiakiNative.sessionJoin(nativePtr)
+		ChiakiNative.sessionFree(nativePtr)
+		nativePtr = 0L
+	}
+
+	private fun event(event: Event)
+	{
+		eventCallback?.let { it(event) }
+	}
+
+	private fun eventConnected()
+	{
+		event(ConnectedEvent)
+	}
+
+	private fun eventLoginPinRequest(pinIncorrect: Boolean)
+	{
+		event(LoginPinRequestEvent(pinIncorrect))
+	}
+
+	private fun eventMultiplayerPasscodeRequest(controllerId: Int)
+	{
+		event(MultiplayerPasscodeRequestEvent(controllerId))
+	}
+
+	private fun eventMultiplayerJoinResult(controllerId: Int, status: Int)
+	{
+		event(MultiplayerJoinResultEvent(controllerId, status))
+	}
+
+	private fun eventQuit(reasonValue: Int, reasonString: String?)
+	{
+		event(QuitEvent(QuitReason(reasonValue), reasonString))
+	}
+
+	private fun eventRumble(pad: Int, left: Int, right: Int)
+	{
+		event(RumbleEvent(pad, left.toUByte(), right.toUByte()))
+	}
+
+	private fun eventRegist(host: RegistHost)
+	{
+		event(AutoRegistEvent(host))
+	}
+
+	private fun eventHolepunch()
+	{
+		event(HolepunchEvent)
+	}
+
+	// --- DualSense wireless feedback upcalls -------------------------------
+	// Called from native. Names and signatures must match the GetMethodID
+	// calls in chiaki-jni.c exactly, or they resolve to null and crash.
+
+	private fun eventLedColor(pad: Int, red: Int, green: Int, blue: Int)
+	{
+		event(LedColorEvent(pad, red, green, blue))
+	}
+
+	private fun eventPlayerIndex(pad: Int, playerIndex: Int)
+	{
+		event(PlayerIndexEvent(pad, playerIndex))
+	}
+
+	private fun eventHapticIntensity(intensity: Int)
+	{
+		event(HapticIntensityEvent(intensity))
+	}
+
+	private fun eventTriggerIntensity(intensity: Int)
+	{
+		event(TriggerIntensityEvent(intensity))
+	}
+
+	private fun eventMotionSettings(tiltCorrection: Boolean, angularVelocityDeadband: Boolean)
+	{
+		event(MotionSettingsEvent(tiltCorrection, angularVelocityDeadband))
+	}
+
+	private fun eventTriggerEffects(pad: Int, leftType: Int, leftData: ByteArray, rightType: Int, rightData: ByteArray)
+	{
+		event(TriggerEffectsEvent(pad, leftType, leftData, rightType, rightData))
+	}
+
+	/** [pad]: whose controller (Takion haptics lane type 2 + pad). */
+	private fun eventHapticsFrame(data: ByteArray, nativeElapsedRealtimeNs: Long, pad: Int)
+	{
+		event(HapticsFrameEvent(data, nativeElapsedRealtimeNs, pad))
+	}
+
+	private fun eventPadSpeakerPcm(data: ByteArray, channels: Int, sampleRate: Int, pad: Int)
+	{
+		event(PadSpeakerPcmEvent(data, channels, sampleRate, pad))
+	}
+
+	private fun eventMainAudioPcm(data: ByteArray, channels: Int, sampleRate: Int)
+	{
+		event(MainAudioPcmEvent(data, channels, sampleRate))
+	}
+
+	fun setSurface(surface: Surface?)
+	{
+		ChiakiNative.sessionSetSurface(nativePtr, surface)
+	}
+
+	fun setControllerState(controllerState: ControllerState)
+	{
+		ChiakiNative.sessionSetControllerState(nativePtr, controllerState)
+	}
+
+	fun setControllerState(controllerId: Int, controllerState: ControllerState)
+	{
+		require(controllerId in 0 until 4)
+		ChiakiNative.sessionSetControllerStateForId(nativePtr, controllerId, controllerState)
+	}
+
+	fun setControllerConnected(controllerId: Int, connected: Boolean): ErrorCode
+	{
+		require(controllerId in 0 until 4)
+		return ErrorCode(ChiakiNative.sessionSetControllerConnected(nativePtr, controllerId, connected))
+	}
+
+	/** Account (8-byte little-endian PSN id) that joins in [controllerId]; null falls back to player 2's. */
+	fun setMultiplayerAccount(controllerId: Int, account: ByteArray?): ErrorCode
+	{
+		require(controllerId in 1 until 4)
+		return ErrorCode(ChiakiNative.sessionSetMultiplayerAccount(nativePtr, controllerId, account))
+	}
+
+	fun setMultiplayerPasscode(controllerId: Int, pin: String): ErrorCode
+	{
+		require(controllerId in 0 until 4)
+		return ErrorCode(ChiakiNative.sessionSetMultiplayerPasscode(nativePtr, controllerId, pin))
+	}
+
+	fun sendAudioOutputState(headphones: Boolean): ErrorCode =
+		ErrorCode(ChiakiNative.sessionSendAudioOutputState(nativePtr, headphones))
+
+	/** AUDIOSTATE/FULL. [availableBits]: 0xff the 7.1 bed Sony's client declares, 0x03 front L/R only (Debug test) */
+	fun sendAudioCapabilityState(availableBits: Int = 0xff): ErrorCode =
+		ErrorCode(ChiakiNative.sessionSendAudioCapabilityState(nativePtr, availableBits))
+
+	fun openSavedData(): ErrorCode = ErrorCode(ChiakiNative.sessionOpenSavedData(nativePtr))
+
+	fun sendRawDeepLink(text: String): ErrorCode = ErrorCode(ChiakiNative.sessionSendRawDeepLink(nativePtr, text))
+
+	/** PS5: 3D Audio on / off while the stream runs. */
+	fun setAudio3d(enabled: Boolean): ErrorCode = ErrorCode(ChiakiNative.sessionSetAudio3d(nativePtr, enabled))
+
+	/** Main mix to the DualSense headphone jacks (tablet muted) instead of the tablet. */
+	fun setControllerAudioMirror(enabled: Boolean) =
+		ChiakiNative.sessionSetControllerAudioMirror(nativePtr, enabled)
+
+	fun setLoginPin(pin: String)
+	{
+		ChiakiNative.sessionSetLoginPin(nativePtr, pin)
+	}
+
+	fun connectMicrophone()
+	{
+		ChiakiNative.sessionConnectMicrophone(nativePtr)
+	}
+
+	fun toggleMicrophone(muted: Boolean)
+	{
+		ChiakiNative.sessionToggleMicrophone(nativePtr, muted)
+	}
+
+	fun sendMicFrame(pcm: ShortArray)
+	{
+		ChiakiNative.sessionSendMicFrame(nativePtr, pcm)
+	}
+
+	/** Remote Play only — requests the console enter rest mode (Sony's Remote Play protocol has
+	 *  no separate "power off" command; rest mode/standby is the only remote power-state change
+	 *  it supports, matching real PS4/PS5 behavior — a fully powered-off console has no network
+	 *  listener to receive any command at all, including the discovery wakeup packet). Sent over
+	 *  the already-connected control channel, so this only makes sense to call on a live session;
+	 *  the console will end the stream on its end shortly after, same as any other disconnect. */
+	fun gotoBed(): ErrorCode = ErrorCode(ChiakiNative.sessionGotoBed(nativePtr))
+
+	fun getMetrics(): SessionMetrics? {
+		return ChiakiNative.sessionGetMetrics(nativePtr)
+	}
+}
+
+data class DiscoveryHost(
+	val state: State,
+	val hostRequestPort: UShort,
+	val hostAddr: String?,
+	val systemVersion: String?,
+	val deviceDiscoveryProtocolVersion: String?,
+	val hostName: String?,
+	val hostType: String?,
+	val hostId: String?,
+	val runningAppTitleid: String?,
+	val runningAppName: String?)
+{
+	enum class State
+	{
+		UNKNOWN,
+		READY,
+		STANDBY
+	}
+	
+	val isPS5 get() = deviceDiscoveryProtocolVersion == "00030010"
+}
+
+
+data class DiscoveryServiceOptions(
+	val hostsMax: ULong,
+	val hostDropPings: ULong,
+	val pingMs: ULong,
+	val sendAddr: InetSocketAddress,
+	val broadcastAddrs: Array<InetSocketAddress> = emptyArray()
+)
+
+class DiscoveryService(
+	options: DiscoveryServiceOptions,
+	val callback: ((hosts: List<DiscoveryHost>) -> Unit)?)
+{
+	companion object
+	{
+		fun wakeup(service: DiscoveryService?, host: String, userCredential: ULong, ps5: Boolean) =
+			ChiakiNative.discoveryServiceWakeup(service?.nativePtr ?: 0, host, userCredential.toLong(), ps5)
+	}
+
+	private var nativePtr: Long
+
+	init
+	{
+		val result = ChiakiNative.CreateResult(0, 0)
+		ChiakiNative.discoveryServiceCreate(result, options, this)
+		val errorCode = ErrorCode(result.errorCode)
+		if(!errorCode.isSuccess)
+			throw CreateError(errorCode)
+		nativePtr = result.ptr
+	}
+
+	fun dispose()
+	{
+		if(nativePtr == 0L)
+			return
+		ChiakiNative.discoveryServiceFree(nativePtr)
+		nativePtr = 0L
+	}
+
+	private fun hostsUpdated(hosts: Array<DiscoveryHost>)
+	{
+		val hostsList = hosts.toList()
+		Log.i("Chiaki", "got hosts from native: $hostsList")
+		callback?.let { it(hostsList) }
+	}
+
+}
+
+@Parcelize
+data class RegistInfo(
+	val target: Target,
+	val host: String,
+	val broadcast: Boolean,
+	val psnOnlineId: String?,
+	val psnAccountId: ByteArray?,
+	val pin: Int
+): Parcelable
+{
+	companion object
+	{
+		const val ACCOUNT_ID_SIZE = 8
+	}
+}
+
+data class RegistHost(
+	val target: Target,
+	val apSsid: String,
+	val apBssid: String,
+	val apKey: String,
+	val apName: String,
+	val serverMac: ByteArray,
+	val serverNickname: String,
+	val rpRegistKey: ByteArray,
+	val rpKeyType: UInt,
+	val rpKey: ByteArray
+)
+
+sealed class RegistEvent
+object RegistEventCanceled: RegistEvent()
+object RegistEventFailed: RegistEvent()
+class RegistEventSuccess(val host: RegistHost): RegistEvent()
+
+class Regist(
+	info: RegistInfo,
+	log: ChiakiLog,
+	val callback: (RegistEvent) -> Unit
+)
+{
+	private var nativePtr: Long
+
+	init
+	{
+		val result = ChiakiNative.CreateResult(0, 0)
+		ChiakiNative.registStart(result, info, log, this)
+		val errorCode = ErrorCode(result.errorCode)
+		if(!errorCode.isSuccess)
+			throw CreateError(errorCode)
+		nativePtr = result.ptr
+	}
+
+	fun stop()
+	{
+		ChiakiNative.registStop(nativePtr)
+	}
+
+	fun dispose()
+	{
+		if(nativePtr == 0L)
+			return
+		ChiakiNative.registFree(nativePtr)
+		nativePtr = 0L
+	}
+
+	private fun event(event: RegistEvent)
+	{
+		callback(event)
+	}
+}

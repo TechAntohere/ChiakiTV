@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cloud lock: a square lock on the left, the app's cloud outline (ic_cloud) on the right stopping just short of it.
+     The gap is a clip: the whole viewport traced clockwise with the lock's surround traced counter-clockwise, so under
+     non-zero winding the surround is a hole the cloud isn't drawn in. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group>
+        <clip-path android:pathData="M0,0H24V24H0Z M0.6,12.4V21.4H12.4V12.4Z M1.95,12.4H5.05V10.2A1.45,1.45 0 0 1 7.95,10.2V12.4H11.05V10.2A4.55,4.55 0 0 0 1.95,10.2Z" />
+        <group
+            android:scaleX="0.68"
+            android:scaleY="0.68"
+            android:translateX="7.6"
+            android:translateY="4.6">
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M19.35,10.04C18.67,6.59 15.64,4 12,4C9.11,4 6.6,5.64 5.35,8.04C2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM19,18H6c-2.21,0 -4,-1.79 -4,-4s1.79,-4 4,-4h0.71C7.37,7.69 9.48,6 12,6c3.04,0 5.5,2.46 5.5,5.5v0.5H19c1.66,0 3,1.34 3,3s-1.34,3 -3,3z" />
+        </group>
+    </group>
+    <!-- shackle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M3.5,13.6V10.2a3,3 0 0 1 6,0V13.6h-1.7V10.2a1.3,1.3 0 0 0 -2.6,0V13.6z" />
+    <!-- body (square corners) with a keyhole slot -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M1.6,13.4h9.8v7h-9.8z M5.85,15.6h1.3v2.6h-1.3z" />
+</vector>

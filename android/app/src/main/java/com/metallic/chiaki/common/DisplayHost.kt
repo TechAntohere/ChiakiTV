@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
+
+package com.metallic.chiaki.common
+
+import com.metallic.chiaki.lib.DiscoveryHost
+
+sealed class DisplayHost
+{
+	abstract val registeredHost: RegisteredHost?
+	abstract val host: String
+	abstract val name: String?
+	abstract val id: String?
+	abstract val isPS5: Boolean
+
+	val isRegistered get() = registeredHost != null
+}
+
+class DiscoveredDisplayHost(
+	override val registeredHost: RegisteredHost?,
+	val discoveredHost: DiscoveryHost,
+	/** PSN DUID if this host was also found via PSN (enables automatic registration) */
+	val psnDuid: String? = null
+): DisplayHost()
+{
+	override val host get() = discoveredHost.hostAddr ?: ""
+	override val name get() = discoveredHost.hostName ?: registeredHost?.serverNickname
+	override val id get() = discoveredHost.hostId ?: registeredHost?.serverMac?.toString()
+	override val isPS5 get() = discoveredHost.isPS5
+
+	override fun equals(other: Any?): Boolean =
+		if(other !is DiscoveredDisplayHost)
+			false
+		else
+			other.discoveredHost == discoveredHost && other.registeredHost == registeredHost && other.psnDuid == psnDuid
+
+	override fun hashCode(): Int
+	{
+		var result = 31 * (registeredHost?.hashCode() ?: 0) + discoveredHost.hashCode()
+		result = 31 * result + (psnDuid?.hashCode() ?: 0)
+		return result
+	}
+
+	override fun toString() = "DiscoveredDisplayHost{${registeredHost}, ${discoveredHost}, psnDuid=${psnDuid?.take(16)}}"
+}
+
+class ManualDisplayHost(
+	override val registeredHost: RegisteredHost?,
+	val manualHost: ManualHost
+): DisplayHost()
+{
+	override val host get() = manualHost.host
+	override val name get() = registeredHost?.serverNickname
+	override val id get() = registeredHost?.serverMac?.toString()
+	override val isPS5: Boolean get() = registeredHost?.target?.isPS5 ?: false
+
+	override fun equals(other: Any?): Boolean =
+		if(other !is ManualDisplayHost)
+			false
+		else
+			other.manualHost == manualHost && other.registeredHost == registeredHost
+
+	override fun hashCode() = 31 * (registeredHost?.hashCode() ?: 0) + manualHost.hashCode()
+
+	override fun toString() = "ManualDisplayHost{${registeredHost}, ${manualHost}}"
+}
+
+/** A saved registration with no current LAN/manual/PSN discovery result. */
+class RegisteredDisplayHost(
+	override val registeredHost: RegisteredHost
+): DisplayHost()
+{
+	override val host get() = ""
+	override val name get() = registeredHost.serverNickname
+	override val id get() = registeredHost.serverMac.toString()
+	override val isPS5 get() = registeredHost.target.isPS5
+
+	// content equality like the other hosts: without it, every 5 s discovery tick handed Home a list that never equalled
+	// the last one (an offline registered console is this kind), so Home recomposed everything each time (a TV stutter)
+	override fun equals(other: Any?): Boolean = other is RegisteredDisplayHost && other.registeredHost == registeredHost
+
+	override fun hashCode() = registeredHost.hashCode()
+
+	override fun toString() = "RegisteredDisplayHost{${registeredHost.serverNickname}}"
+}
+
+/**
+ * A console discovered via PSN (holepunch) rather than local network.
+ * These have no direct IP address - connections go through the PSN holepunch mechanism.
+ */
+class PsnDisplayHost(
+	override val registeredHost: RegisteredHost?,
+	val psnHost: PsnHost,
+	/** Whether local UDP discovery has gone long enough without a reply for this console's
+	 *  nickname to call it definitively offline rather than still being searched for (see
+	 *  MainViewModel.firstMissingAt — a fixed real-time grace since first going missing, not tied
+	 *  to session history). This tile is only shown at all once local discovery has stopped
+	 *  seeing the console (otherwise it'd be a DiscoveredDisplayHost instead) — for a short window
+	 *  after that it's still plausibly just mid-boot or mid-lookup ("Getting Console Status"), but past
+	 *  that window it reads as genuinely offline, not "still being found". */
+	val confirmedOffline: Boolean = false
+): DisplayHost()
+{
+	override val host get() = "" // No direct IP for PSN hosts
+	// PSN only knows PS4s as "Main PS4 Console": show the paired PS4's own name
+	override val name get() = if(psnHost.isPS5) psnHost.name else registeredHost?.serverNickname ?: psnHost.name
+	override val id get() = psnHost.duid
+	override val isPS5 get() = psnHost.isPS5
+	val duid get() = psnHost.duid
+
+	override fun equals(other: Any?): Boolean =
+		if(other !is PsnDisplayHost)
+			false
+		else
+			other.psnHost == psnHost && other.registeredHost == registeredHost && other.confirmedOffline == confirmedOffline
+
+	override fun hashCode(): Int
+	{
+		var result = 31 * (registeredHost?.hashCode() ?: 0) + psnHost.hashCode()
+		result = 31 * result + confirmedOffline.hashCode()
+		return result
+	}
+
+	override fun toString() = "PsnDisplayHost{${registeredHost}, ${psnHost}, confirmedOffline=$confirmedOffline}"
+}

@@ -1,0 +1,376 @@
+// SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
+
+package com.metallic.chiaki.cloudpadui.data
+
+import android.content.Context
+import android.util.Log
+import androidx.lifecycle.LiveData
+import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.metallic.chiaki.cloudplay.model.CloudGame
+import com.metallic.chiaki.cloudplay.model.PsnResult
+import com.metallic.chiaki.cloudplay.model.StreamableStatus
+import com.metallic.chiaki.cloudplay.repository.CloudGameRepository
+import com.metallic.chiaki.common.Preferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * ViewModel for Cloud Play tab
+ * Manages PSNow catalog data and UI state
+ */
+class CloudPlayViewModel(
+	private val context: Context,
+	val preferences: Preferences // Made public for access from CloudPlayFragment
+) : ViewModel()
+{
+	companion object
+	{
+		private const val TAG = "CloudPlayViewModel"
+	}
+	
+	private val repository = CloudGameRepository(context, preferences)
+	
+	private val _games = MutableLiveData<List<CloudGame>>()
+	val games: LiveData<List<CloudGame>> get() = _games
+	
+	private val _loading = MutableLiveData<Boolean>()
+	val loading: LiveData<Boolean> get() = _loading
+	
+	private val _error = MutableLiveData<String?>()
+	val error: LiveData<String?> get() = _error
+	
+	private val _searchQuery = MutableLiveData<String>()
+	val searchQuery: LiveData<String> get() = _searchQuery
+	
+	private var allGames: List<CloudGame> = emptyList()
+	private var currentSection: String = "psnow" // "psnow" or "pscloud"
+	
+	init
+	{
+		_loading.value = false
+		_error.value = null
+		_searchQuery.value = ""
+		// Never parse the large catalog JSON on the UI thread. Publish the stale
+		// snapshot as soon as background disk I/O completes, then refresh normally.
+		viewModelScope.launch {
+			val cached = withContext(Dispatchers.IO) {
+				runCatching { repository.loadCombinedCachedCatalog() }.getOrDefault(emptyList())
+			}
+			if (cached.isNotEmpty() && allGames.isEmpty()) {
+				allGames = cached
+				applySearchFilter()
+			}
+		}
+		
+		// Load last selected section from preferences
+		currentSection = preferences.getLastCloudSection()
+	}
+
+	/** Load the PS Plus surface from both Sony catalog families: legacy PSNow (PS3/PS4)
+	 *  and the current PS Cloud catalog (PS4/PS5). */
+	fun fetchCombinedCloudCatalog(forceRefresh: Boolean = false)
+	{
+		if (_loading.value == true) return
+		// the sign-in's first store session can settle the region mid-load (device locale -> the account's store): the
+		// lists fetched for the old region are then wrong, so load once more for the new one instead of waiting for a restart
+		var localeAtStart = preferences.getCloudStoreLocale()
+		var reloadForRegion = false
+		viewModelScope.launch {
+			_loading.value = true
+			_error.value = null
+			try {
+				val npsso = preferences.getNpssoToken()
+				// a first start doesn't know the account's country yet, and it decides the stores: asked before, not after
+				if (npsso.isNotEmpty() && preferences.psnLegalCountry.isEmpty()) {
+					withContext(Dispatchers.IO) { com.metallic.chiaki.trophy.PsnTrophyTokenManager(preferences).ensureCountry() }
+					localeAtStart = preferences.getCloudStoreLocale()
+				}
+				// Both catalogs at once, and whichever lands first is shown with the other's last snapshot: the PS Now
+				// refresh can take ~20 s, and the PS5 list (owned games included) used to wait behind it.
+				val legacyJob = async { repository.fetchPsnowCatalog(npsso, forceRefresh) }
+				val currentJob = async { repository.fetchPs5CloudCatalog(npsso, forceRefresh) }
+				kotlinx.coroutines.selects.select<Unit> {
+					legacyJob.onAwait { }
+					currentJob.onAwait { }
+				}
+				if (!(legacyJob.isCompleted && currentJob.isCompleted)) {
+					val early = if (currentJob.isCompleted) currentJob.await() else legacyJob.await()
+					if (early is PsnResult.Success) {
+						val other = withContext(Dispatchers.IO) {
+							if (currentJob.isCompleted) repository.loadCachedPsnowCatalog().map { it.copy(plusCatalog = true) }
+							else repository.loadCachedPs5Catalog()
+						}
+						val partial = repository.mergeCombinedCatalog(
+							(if (currentJob.isCompleted) early.data else early.data.map { it.copy(plusCatalog = true) }) + other)
+						if (partial.isNotEmpty()) { allGames = partial; applySearchFilter() }
+					}
+				}
+				val legacy = legacyJob.await()
+				val current = currentJob.await()
+				val combined = repository.mergeCombinedCatalog(buildList {
+					if (legacy is PsnResult.Success) addAll(legacy.data.map { it.copy(plusCatalog = true) })
+					if (current is PsnResult.Success) addAll(current.data)
+				})
+				allGames = combined
+				applySearchFilter()
+				if (combined.isEmpty()) {
+					_error.value = listOfNotNull(
+						(legacy as? PsnResult.Error)?.message,
+						(current as? PsnResult.Error)?.message
+					).joinToString("\n").ifBlank { "No cloud games returned" }
+				}
+				Log.i(TAG, "Combined cloud catalog: ${combined.size} PS3/PS4/PS5 games")
+				val localeNow = preferences.getCloudStoreLocale()
+				if (localeNow != localeAtStart && !forceRefresh) {
+					Log.i(TAG, "Store region changed while loading ($localeAtStart -> $localeNow): loading the catalog again")
+					reloadForRegion = true
+				}
+			} catch (e: Exception) {
+				Log.e(TAG, "Combined catalog failed", e)
+				_error.value = e.message
+			} finally {
+				_loading.value = false
+			}
+			if (reloadForRegion) fetchCombinedCloudCatalog(forceRefresh = true)
+		}
+	}
+	
+	/**
+	 * Fetch PSNow catalog from network/cache
+	 */
+	fun fetchPsnowCatalog(forceRefresh: Boolean = false)
+	{
+		if (_loading.value == true)
+		{
+			Log.i(TAG, "Fetch already in progress, ignoring duplicate PSNow catalog request")
+			return
+		}
+
+		viewModelScope.launch {
+			try
+			{
+				_loading.value = true
+				_error.value = null
+				
+				Log.i(TAG, "Fetching PSNow catalog (forceRefresh=$forceRefresh)")
+				
+				val npssoToken = preferences.getNpssoToken()
+				
+				when (val result = repository.fetchPsnowCatalog(npssoToken, forceRefresh))
+				{
+					is PsnResult.Success ->
+					{
+						allGames = result.data
+						Log.i(TAG, "Successfully loaded ${allGames.size} games")
+						applySearchFilter()
+					}
+					is PsnResult.Error ->
+					{
+						Log.e(TAG, "Failed to fetch catalog: ${result.message}", result.exception)
+						_error.value = result.message
+					}
+				}
+			}
+			catch (e: Exception)
+			{
+				Log.e(TAG, "Unexpected error fetching catalog", e)
+				_error.value = "Unexpected error: ${e.message}"
+			}
+			finally
+			{
+				_loading.value = false
+			}
+		}
+	}
+	
+	/**
+	 * Fetch PS5 Cloud catalog from network/cache
+	 * @param showOnlyOwned If true, fetches only user's owned games; if false, fetches all PS5 games
+	 */
+	fun fetchPs5CloudCatalog(showOnlyOwned: Boolean = false, forceRefresh: Boolean = false)
+	{
+		if (_loading.value == true)
+		{
+			Log.i(TAG, "Fetch already in progress, ignoring duplicate PS5 catalog request")
+			return
+		}
+
+		viewModelScope.launch {
+			try
+			{
+				_loading.value = true
+				_error.value = null
+
+				val npssoToken = preferences.getNpssoToken()
+				
+				if (showOnlyOwned)
+				{
+					Log.i(TAG, "Fetching owned PS5 games (forceRefresh=$forceRefresh)")
+					
+					when (val result = repository.fetchOwnedPs5Games(npssoToken, forceRefresh))
+					{
+						is PsnResult.Success ->
+						{
+							allGames = result.data
+							Log.i(TAG, "Successfully loaded ${allGames.size} owned PS5 games")
+							applySearchFilter()
+						}
+						is PsnResult.Error ->
+						{
+							Log.e(TAG, "Failed to fetch owned PS5 games: ${result.message}", result.exception)
+							_error.value = result.message
+						}
+					}
+				}
+				else
+				{
+					Log.i(TAG, "Fetching all PS5 Cloud catalog (forceRefresh=$forceRefresh)")
+
+					when (val result = repository.fetchPs5CloudCatalog(npssoToken, forceRefresh))
+					{
+						is PsnResult.Success ->
+						{
+							allGames = result.data
+							Log.i(TAG, "Successfully loaded ${allGames.size} PS5 games")
+							applySearchFilter()
+						}
+						is PsnResult.Error ->
+						{
+							Log.e(TAG, "Failed to fetch PS5 catalog: ${result.message}", result.exception)
+							_error.value = result.message
+						}
+					}
+				}
+			}
+			catch (e: Exception)
+			{
+				Log.e(TAG, "Unexpected error fetching PS5 catalog", e)
+				_error.value = "Unexpected error: ${e.message}"
+			}
+			finally
+			{
+				_loading.value = false
+			}
+		}
+	}
+	
+	/**
+	 * Get current section
+	 */
+	fun getCurrentSection(): String
+	{
+		return currentSection
+	}
+	
+	/**
+	 * Set current section and save to preferences
+	 */
+	fun setCurrentSection(section: String)
+	{
+		currentSection = section
+		preferences.setLastCloudSection(section)
+		Log.i(TAG, "Current section set to: $section")
+	}
+	
+	/**
+	 * Update search query and filter results
+	 */
+	fun setSearchQuery(query: String)
+	{
+		_searchQuery.value = query
+		applySearchFilter()
+	}
+	
+	/**
+	 * Re-emit the current game list through the observer without fetching from network/disk.
+	 * Use when switching tabs that share the same underlying dataset (e.g. PS3↔PS4).
+	 */
+	fun reapplyCurrentGames()
+	{
+		applySearchFilter()
+	}
+
+	/**
+	 * Apply current search filter to games
+	 */
+	private fun applySearchFilter()
+	{
+		val query = _searchQuery.value ?: ""
+		if (query.isEmpty())
+		{
+			_games.value = allGames
+		}
+		else
+		{
+			val filtered = allGames.filter { game ->
+				game.name.contains(query, ignoreCase = true) ||
+					game.productId.contains(query, ignoreCase = true)
+			}
+			_games.value = filtered
+		}
+	}
+	
+	/**
+	 * Clear current error message
+	 */
+	fun clearError()
+	{
+		_error.value = null
+	}
+	
+	/**
+	 * Clear cached catalog data
+	 */
+	fun clearCache()
+	{
+		viewModelScope.launch {
+			repository.clearCache()
+			Log.i(TAG, "Cache cleared")
+		}
+	}
+	
+	/**
+	 * Clear current games list (used when logging out or when token is invalid)
+	 */
+	fun clearGames()
+	{
+		allGames = emptyList()
+		_games.value = emptyList()
+		Log.i(TAG, "Games list cleared")
+	}
+	
+	/**
+	 * Update games with a sorted list
+	 */
+	fun setSortedGames(sortedGames: List<CloudGame>)
+	{
+		allGames = sortedGames
+		applySearchFilter()
+		Log.i(TAG, "Games list updated with sorted data")
+	}
+	
+	/**
+	 * Get all cached games (for filtering favorites)
+	 */
+	fun getAllCachedGames(): List<CloudGame>
+	{
+		return allGames
+	}
+
+	/**
+	 * Updates a single game's streamability status in place (after a real launch attempt
+	 * confirms it either way) and re-emits through the same search-filter pipeline so any
+	 * active streamability filter in CloudPlayFragment picks up the change immediately —
+	 * e.g. a game moves out of "Not Verified" into "Streamable"/"Non-streamable" live,
+	 * without needing a manual refresh.
+	 */
+	fun updateGameStreamableStatus(productId: String, newStatus: StreamableStatus)
+	{
+		allGames = allGames.map { if (it.productId == productId) it.copy(streamableStatus = newStatus) else it }
+		applySearchFilter()
+	}
+}

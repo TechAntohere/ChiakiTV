@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The DualSense's two lightbar strips beside the touchpad (traced from the user's Frame 18.svg), drawn closer
+     together than on the pad so the icon fills its box like the other controller-card icons; a touch bolder (1.8)
+     as it is only two lines -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M6.27,4.55 L6.48,5.84 L6.67,7.14 L6.90,8.44 L7.14,9.73 L7.32,11.03 L7.26,11.67 L6.99,12.32 L6.51,12.97 L5.99,13.62 L5.42,14.27 L4.85,14.91 L4.30,15.56 L3.78,16.21 L3.31,16.85 L2.88,17.50 L2.48,18.15 L2.13,18.80 L1.80,19.45" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M17.73,4.55 L17.52,5.84 L17.33,7.14 L17.10,8.44 L16.86,9.73 L16.68,11.03 L16.74,11.67 L17.01,12.32 L17.49,12.97 L18.01,13.62 L18.58,14.27 L19.15,14.91 L19.70,15.56 L20.22,16.21 L20.69,16.85 L21.12,17.50 L21.52,18.15 L21.87,18.80 L22.20,19.45" />
+</vector>

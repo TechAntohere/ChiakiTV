@@ -1,0 +1,1019 @@
+{
+ "format": 1,
+ "note": "PS5 title -> version file (Sony). The app follows it to the newest version's _sc.pkg and its snd0. Without one, scPkg + scVersion: one version's _sc.pkg directly.",
+ "titles": {
+  "PPSA01547": {
+   "name": "GTA VI",
+   "contentId": "EP1004-PPSA01547_00-GRANDTHEFTAUTO00",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01547_00/41f2ca41-7f57-43eb-80e2-6c7d4866f173-version.xml"
+  },
+  "PPSA08338": {
+   "name": "Marvel's Spider-Man 2",
+   "contentId": "EP9000-PPSA08338_00-MARVELSPIDERMAN2",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA08338_00/1cd44d61-20e2-4358-b9c7-dc773d98c201-version.xml"
+  },
+  "PPSA01325": {
+   "name": "ASTRO's PLAYROOM",
+   "contentId": "IP9100-PPSA01325_00-PREINMASTER00000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01325_00/c0d746cf-c687-4e72-946a-e2396b584362-version.xml"
+  },
+  "PPSA01922": {
+   "name": "Fortnite (testing)",
+   "contentId": "UP1477-PPSA01922_00-FORTNITETESTING2",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01922_00/cbafb8dc-c780-4137-af2c-2aa0a8e2afc2-version.xml"
+  },
+  "PPSA01923": {
+   "name": "Fortnite (testing)",
+   "contentId": "EP1464-PPSA01923_00-FORTNITETESTING2",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01923_00/b2cabdbe-d5f2-43e1-a108-5b95f380fbdd-version.xml"
+  },
+  "PPSA01411": {
+   "name": "Marvel's Spider-Man: Miles Morales",
+   "contentId": "UP9000-PPSA01411_00-MARVELSSMMORALES",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01411_00/74289cac-d011-4fc8-88f4-6c2e36bfa908-version.xml"
+  },
+  "PPSA01418": {
+   "name": "Marvel's Spider-Man: Miles Morales",
+   "contentId": "JP9000-PPSA01418_00-MARVELSMSMORALES",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01418_00/76687e64-cd93-498f-93b2-b7bcaff49d7b-version.xml"
+  },
+  "PPSA01419": {
+   "name": "Marvel's Spider-Man: Miles Morales",
+   "contentId": "HP9000-PPSA01419_00-MARVELSSMMORALES",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01419_00/19bfe524-3054-40ef-adeb-9772e6be5fb1-version.xml"
+  },
+  "PPSA01461": {
+   "name": "Marvel's Spider-Man: Miles Morales",
+   "contentId": "EP9000-PPSA01461_00-MARVELSSMMORALES",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01461_00/8de33b32-03a3-4a2d-8bb1-87c68152d74f-version.xml"
+  },
+  "PPSA01617": {
+   "name": "Mortal Kombat 11",
+   "contentId": "UP1018-PPSA01617_00-00MORTALKOMBAT11",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01617_00/22fce07e-73c2-4d0a-b988-305dccf7a86d-version.xml"
+  },
+  "PPSA01619": {
+   "name": "Mortal Kombat 11",
+   "contentId": "EP1018-PPSA01619_00-00MORTALKOMBAT11",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01619_00/d13316b3-ee9c-4082-bc86-f8a38f4c1278-version.xml"
+  },
+  "PPSA01412": {
+   "name": "No Man's Sky",
+   "contentId": "EP2034-PPSA01412_00-NOMANSSKYHG00001",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01412_00/9c9af5bc-0037-4dff-9def-7148714fce5d-version.xml"
+  },
+  "PPSA02110": {
+   "name": "No Man's Sky",
+   "contentId": "UP2034-PPSA02110_00-NOMANSSKYHG00001",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02110_00/f4cb6658-c16e-4751-a2e1-fec2afa2725a-version.xml"
+  },
+  "PPSA02112": {
+   "name": "No Man's Sky",
+   "contentId": "HP2034-PPSA02112_00-NOMANSSKYHG00001",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02112_00/ccc4d637-789f-4156-bfea-60425c4e164d-version.xml"
+  },
+  "PPSA01288": {
+   "name": "Sackboy: A Big Adventure",
+   "contentId": "EP9000-PPSA01288_00-SACKBOYADVENTURE",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01288_00/1db8a953-699b-47e8-8082-799b1eea8118-version.xml"
+  },
+  "PPSA01289": {
+   "name": "Sackboy: A Big Adventure",
+   "contentId": "UP9000-PPSA01289_00-SACKBOYADVENTURE",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01289_00/0c1789e3-10b1-41eb-8ede-c159db8ef1e7-version.xml"
+  },
+  "PPSA01291": {
+   "name": "Sackboy: A Big Adventure",
+   "contentId": "JP9000-PPSA01291_00-SACKBOYADVENTURE",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01291_00/04593efe-23f5-4265-9f21-16b880cead6a-version.xml"
+  },
+  "PPSA01292": {
+   "name": "Sackboy: A Big Adventure",
+   "contentId": "HP9000-PPSA01292_00-SACKBOYADVENTURE",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01292_00/183fd31e-647e-4570-9328-2956dc17dd44-version.xml"
+  },
+  "PPSA01737": {
+   "name": "Warframe",
+   "contentId": "UP2097-PPSA01737_00-WARFRAMEPS500000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01737_00/5ce04010-093d-4478-9d67-3387ac3cdb3d-version.xml"
+  },
+  "PPSA01980": {
+   "name": "Warframe",
+   "contentId": "EP2097-PPSA01980_00-7357509687265755",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01980_00/037d5d41-db9e-4b39-8a0c-aff78b557559-version.xml"
+  },
+  "PPSA01473": {
+   "name": "Ratchet & Clank: Rift Apart",
+   "contentId": "UP9000-PPSA01473_00-RATCHETCLANKRIFT",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01473_00/8e139def-5add-4c28-8dcb-c428e6829c9a-version.xml"
+  },
+  "PPSA01339": {
+   "name": "Demon's Souls",
+   "contentId": "JP9000-PPSA01339_00-DEMONSSOULS00000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01339_00/8fcbff25-ab51-4af0-a805-6200e57a67b9-version.xml"
+  },
+  "PPSA01342": {
+   "name": "Demon's Souls",
+   "contentId": "UP9000-PPSA01342_00-DEMONSSOULS00000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01342_00/395a8ad3-0720-4ab6-bc70-c7e818879595-version.xml"
+  },
+  "PPSA01347": {
+   "name": "Godfall",
+   "contentId": "UP0292-PPSA01347_00-GODFALL000000000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01347_00/e1cfc32c-d526-4cd1-bae7-5cbf55c8ebf6-version.xml"
+  },
+  "PPSA01417": {
+   "name": "Marvel's Spider-Man: Miles Morales",
+   "contentId": "EP9000-PPSA01417_00-MARVELSSMMORALES",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01417_00/c17acfd2-117e-47fd-a82c-cd18794ae658-version.xml"
+  },
+  "PPSA01442": {
+   "name": "Devil May Cry 5 Special Edition",
+   "contentId": "UP0102-PPSA01442_00-DMC5000000000001",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01442_00/226b7866-2cb4-488e-b169-667861a18b76-version.xml"
+  },
+  "PPSA01460": {
+   "name": "Marvel's Spider-Man: Miles Morales",
+   "contentId": "EP9000-PPSA01460_00-MARVELSSMMORALES",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01460_00/d79257af-1f04-4776-8de2-a1de009a5e32-version.xml"
+  },
+  "PPSA01467": {
+   "name": "Marvel's Spider-Man Remastered",
+   "contentId": "UP9000-PPSA01467_00-MARVELSSPIDERMAN",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01467_00/3aac92ba-ba6a-41bd-a43f-c224c13ff051-version.xml"
+  },
+  "PPSA01502": {
+   "name": "Bugsnax",
+   "contentId": "UP2104-PPSA01502_00-BSNAX92769600533",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01502_00/de5337e4-19fb-43fe-8f10-b49ff5c395bc-version.xml"
+  },
+  "PPSA01528": {
+   "name": "Overcooked! All You Can Eat",
+   "contentId": "EP4064-PPSA01528_00-0538983162460184",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01528_00/04142c08-4d23-48f9-bd29-d466e0749685-version.xml"
+  },
+  "PPSA01529": {
+   "name": "Overcooked! All You Can Eat",
+   "contentId": "UP4064-PPSA01529_00-4759077947287005",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01529_00/abf04d95-a0fa-4865-90a6-ed058560bf13-version.xml"
+  },
+  "PPSA01561": {
+   "name": "Haven",
+   "contentId": "UP0774-PPSA01561_00-0153114161082772",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01561_00/e01eaa8b-3986-4f2e-ba0a-c2a2e68c8129-version.xml"
+  },
+  "PPSA01800": {
+   "name": "Temtem",
+   "contentId": "UP3864-PPSA01800_00-TEMTEM000000000A",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01800_00/040a2f09-333a-44cb-bb25-dfbdbaafaceb-version.xml"
+  },
+  "PPSA02095": {
+   "name": "萊莎的鍊金工房２ ～失落傳說與秘密妖精～",
+   "contentId": "HP0106-PPSA02095_00-RYZA200000MASTER",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02095_00/abed899f-ce21-401f-a163-f7ada9371ff4-version.xml"
+  },
+  "PPSA02097": {
+   "name": "ライザのアトリエ２ ～失われた伝承と秘密の妖精～",
+   "contentId": "JP0106-PPSA02097_00-RYZA200000MASTER",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02097_00/7ed8dae4-b306-4cab-8e66-06ae1a0787d9-version.xml"
+  },
+  "PPSA02111": {
+   "name": "No Man's Sky",
+   "contentId": "JP0020-PPSA02111_00-NOMANSSKYHG00001",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02111_00/7fbd2f49-a049-4ec2-83f5-a864fc41c727-version.xml"
+  },
+  "PPSA02323": {
+   "name": "Warframe",
+   "contentId": "JP0141-PPSA02323_00-8148339690872080",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02323_00/872fbda4-724c-4a28-915b-4ec801a3966f-version.xml"
+  },
+  "PPSA02409": {
+   "name": "Destiny 2",
+   "contentId": "UP0002-PPSA02409_00-DESTINYTHEGAME02",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02409_00/e10c70a7-b498-417e-a8af-3bf567f09693-version.xml"
+  },
+  "PPSA02410": {
+   "name": "Destiny 2",
+   "contentId": "EP0002-PPSA02410_00-DESTINYTHEGAME02",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02410_00/ae9740e2-acc7-48b9-8d6e-88d61d721314-version.xml"
+  },
+  "PPSA02411": {
+   "name": "Destiny 2",
+   "contentId": "JP9200-PPSA02411_00-DESTINYTHEGAME02",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02411_00/8614e1f0-62db-4547-aede-486022054e5d-version.xml"
+  },
+  "PPSA01539": {
+   "name": "Bugsnax",
+   "contentId": "JP1511-PPSA01539_00-BSNAX27592500802",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01539_00/f72dbf58-53ca-4c6a-9e4c-0f240b7a810f-version.xml"
+  },
+  "PPSA01409": {
+   "name": "Just Dance® 2021",
+   "contentId": "UP0001-PPSA01409_00-JD2021PS5SCEA000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01409_00/e5c8ef3d-7ecc-4693-9ba6-1b7abb43ba10-version.xml"
+  },
+  "PPSA01540": {
+   "name": "Bugsnax",
+   "contentId": "HP2104-PPSA01540_00-BSNAX16543620005",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01540_00/690e86b6-62fb-4a4e-97e1-0296f05218ba-version.xml"
+  },
+  "PPSA01444": {
+   "name": "Devil May Cry 5 Special Edition",
+   "contentId": "JP0102-PPSA01444_00-DMC5000000000001",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01444_00/8ebe4246-c7f1-459c-9d55-cce58b8446dc-version.xml"
+  },
+  "PPSA01618": {
+   "name": "Mortal Kombat 11",
+   "contentId": "UP1018-PPSA01618_00-00MORTALKOMBAT11",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01618_00/f3a53826-4db4-4320-aaa0-f510d599cf34-version.xml"
+  },
+  "PPSA01856": {
+   "name": "MAIDEN",
+   "contentId": "JP0102-PPSA01856_00-DEMOVILLAGE00001",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01856_00/0710ed96-6685-456c-bd44-eb1ea814fdcd-version.xml"
+  },
+  "PPSA01857": {
+   "name": "MAIDEN",
+   "contentId": "HP0102-PPSA01857_00-DEMOVILLAGE00001",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01857_00/54458757-9f56-4b92-9e30-92ad2714d338-version.xml"
+  },
+  "PPSA01858": {
+   "name": "MAIDEN",
+   "contentId": "UP0102-PPSA01858_00-DEMOVILLAGE00001",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01858_00/0a2f508a-7223-4abc-ad46-853df4657003-version.xml"
+  },
+  "PPSA01859": {
+   "name": "MAIDEN",
+   "contentId": "EP0102-PPSA01859_00-DEMOVILLAGE00001",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01859_00/16bce0ca-3f99-4bf4-819c-5f0370c9f769-version.xml"
+  },
+  "PPSA02093": {
+   "name": "Atelier Ryza 2: Lost Legends & the Secret Fairy",
+   "contentId": "UP4108-PPSA02093_00-RYZA200000MASTER",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02093_00/d405d215-7c6c-4f80-85df-b5e9f2f0ca59-version.xml"
+  },
+  "PPSA02445": {
+   "name": "BALAN WONDERWORLD Demo",
+   "contentId": "JP0082-PPSA02445_00-BALANWW500000002",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02445_00/cd632d16-a5ac-488c-b333-6fbe09c73a11-version.xml"
+  },
+  "PPSA02447": {
+   "name": "BALAN WONDERWORLD Demo",
+   "contentId": "EP0082-PPSA02447_00-BALANWW5E0000002",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02447_00/aa1c7cc8-42c0-4265-8ac5-60d364b9fdce-version.xml"
+  },
+  "PPSA02094": {
+   "name": "Atelier Ryza 2: Lost Legends & the Secret Fairy",
+   "contentId": "EP4108-PPSA02094_00-RYZA200000MASTER",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02094_00/14d47b9a-a640-4cc8-a793-356306b421e1-version.xml"
+  },
+  "PPSA02448": {
+   "name": "BALAN WONDERWORLD Demo",
+   "contentId": "HP0082-PPSA02448_00-BALANWW5AS000002",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02448_00/1041c14f-7b80-4a77-9128-6b64c08b356f-version.xml"
+  },
+  "PPSA02446": {
+   "name": "BALAN WONDERWORLD Demo",
+   "contentId": "UP0082-PPSA02446_00-BALANWW5A0000002",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02446_00/87adef14-a8ed-4808-b379-d2ff325b841e-version.xml"
+  },
+  "PPSA02630": {
+   "name": "Destruction AllStars™",
+   "contentId": "EP9000-PPSA02630_00-DALLSTARSPLUS001",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02630_00/c0e70fa8-711a-4210-bfbe-1d6c1f466daa-version.xml"
+  },
+  "PPSA02713": {
+   "name": "Destruction AllStars™",
+   "contentId": "JP9000-PPSA02713_00-DALLSTARSPLUS001",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02713_00/c0189306-410f-458d-9773-904af12faec9-version.xml"
+  },
+  "PPSA02714": {
+   "name": "Destruction AllStars™",
+   "contentId": "HP9000-PPSA02714_00-DALLSTARSPLUS001",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02714_00/17a25d3b-edfe-4150-ba40-b6b5d402cd0c-version.xml"
+  },
+  "PPSA02284": {
+   "name": "OUTRIDERS - DEMO",
+   "contentId": "EP0082-PPSA02284_00-3452094931313045",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02284_00/fc23891b-0763-4007-b46e-e553c76be1c5-version.xml"
+  },
+  "PPSA02283": {
+   "name": "OUTRIDERS - DEMO",
+   "contentId": "UP0082-PPSA02283_00-6457107052730375",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02283_00/80c2d6a7-f8ae-4faf-9903-76925a4fb034-version.xml"
+  },
+  "PPSA02285": {
+   "name": "OUTRIDERS - DEMO",
+   "contentId": "JP0082-PPSA02285_00-6038006678045089",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02285_00/ceaabb10-dc26-4707-a102-b0b24914653b-version.xml"
+  },
+  "PPSA02286": {
+   "name": "OUTRIDERS - DEMO",
+   "contentId": "HP0082-PPSA02286_00-6888537766810199",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02286_00/9508d819-2d2a-4016-b32c-fabfcdbf2f26-version.xml"
+  },
+  "PPSA01340": {
+   "name": "Demon's Souls",
+   "contentId": "HP9000-PPSA01340_00-DEMONSSOULS00000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01340_00/f1e6b88b-f612-47b9-9978-e9a41a8b4fa0-version.xml"
+  },
+  "PPSA01408": {
+   "name": "Just Dance® 2021",
+   "contentId": "EP0001-PPSA01408_00-JD2021PS5SCEE000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01408_00/23653e7c-2ea5-4cf2-982d-1894fc173bdc-version.xml"
+  },
+  "PPSA01503": {
+   "name": "Bugsnax",
+   "contentId": "EP2104-PPSA01503_00-BSNAX60962576975",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01503_00/c7fb8f9a-944d-4d9d-b2d4-a707248a0771-version.xml"
+  },
+  "PPSA01562": {
+   "name": "Haven",
+   "contentId": "EP0771-PPSA01562_00-3682614698353243",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01562_00/cfd8f5b6-39a0-4c58-a959-39744b721712-version.xml"
+  },
+  "PPSA01563": {
+   "name": "Haven",
+   "contentId": "JP1072-PPSA01563_00-3195610269641229",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01563_00/4e916e60-42de-45c3-b9cb-a5a8b00ba910-version.xml"
+  },
+  "PPSA01778": {
+   "name": "OUTRIDERS",
+   "contentId": "UP0082-PPSA01778_00-6924922068772381",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01778_00/29ea2c33-713d-47b7-83e2-21c8c63bf29b-version.xml"
+  },
+  "PPSA01779": {
+   "name": "OUTRIDERS",
+   "contentId": "EP0082-PPSA01779_00-1955314285649692",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01779_00/778538ff-81f8-4e35-a6e4-b8e87d4a2044-version.xml"
+  },
+  "PPSA01890": {
+   "name": "BALAN WONDERWORLD",
+   "contentId": "JP0082-PPSA01890_00-BALANWW500000001",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01890_00/d6871653-fb19-4610-8674-c58d978c91f0-version.xml"
+  },
+  "PPSA01977": {
+   "name": "OUTRIDERS",
+   "contentId": "HP0082-PPSA01977_00-8006736154835408",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01977_00/a74e48f4-a8a5-4887-8019-1df10fc62e44-version.xml"
+  },
+  "PPSA02057": {
+   "name": "BALAN WONDERWORLD",
+   "contentId": "UP0082-PPSA02057_00-BALANWW5A0000001",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02057_00/6859837a-e9e0-4d02-b2a6-d5c9b6eeb537-version.xml"
+  },
+  "PPSA02058": {
+   "name": "BALAN WONDERWORLD",
+   "contentId": "EP0082-PPSA02058_00-BALANWW5E0000001",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02058_00/a892e74d-5576-4acd-a68a-9c9511ac0fda-version.xml"
+  },
+  "PPSA02059": {
+   "name": "BALAN WONDERWORLD",
+   "contentId": "HP0082-PPSA02059_00-BALANWW5AS000001",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02059_00/ceaffa76-1806-472c-8c48-1f29dac56bc7-version.xml"
+  },
+  "PPSA02270": {
+   "name": "Tesla Force",
+   "contentId": "UP4403-PPSA02270_00-TESLAFORCE000000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02270_00/3d6f770a-e471-4d10-bc8b-ee888873a4e2-version.xml"
+  },
+  "PPSA02271": {
+   "name": "Tesla Force",
+   "contentId": "EP4403-PPSA02271_00-TESLAFORCE000000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02271_00/550748e6-907d-474c-87aa-5e552664c9ce-version.xml"
+  },
+  "PPSA02317": {
+   "name": "JYDGE",
+   "contentId": "UP4403-PPSA02317_00-JYDGE00000000000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02317_00/0d80b4f5-72a1-468c-aa47-2f8454028c84-version.xml"
+  },
+  "PPSA02319": {
+   "name": "Sparkle 2",
+   "contentId": "UP4403-PPSA02319_00-SPARKLE200000000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02319_00/e94f0a00-d8d7-4365-839a-f54acd08d361-version.xml"
+  },
+  "PPSA02320": {
+   "name": "Sparkle 2",
+   "contentId": "EP4403-PPSA02320_00-SPARKLE200000000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02320_00/27d741b2-9c74-42cb-b7d9-89d5a9469e1c-version.xml"
+  },
+  "PPSA02321": {
+   "name": "Sparkle Unleashed",
+   "contentId": "UP4403-PPSA02321_00-SPARKLEUNLEASHED",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02321_00/ab9009be-abfe-4f3c-90d2-eaa678a249f1-version.xml"
+  },
+  "PPSA02322": {
+   "name": "Sparkle Unleashed",
+   "contentId": "EP4403-PPSA02322_00-SPARKLEUNLEASHED",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02322_00/0bb5ac93-392e-45bb-9916-f4e5f6f20c26-version.xml"
+  },
+  "PPSA02514": {
+   "name": "Shakedown: Hawaii",
+   "contentId": "UP2077-PPSA02514_00-SHAKEDOWNHAWAII0",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02514_00/3a642a27-b1ca-4d04-ac33-7f7745155106-version.xml"
+  },
+  "PPSA02515": {
+   "name": "Shakedown: Hawaii",
+   "contentId": "EP2077-PPSA02515_00-SHAKEDOWNHAWAII0",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02515_00/5f643443-fe8b-4e89-a3f8-56e7d7ed9486-version.xml"
+  },
+  "PPSA02517": {
+   "name": "Tesla vs Lovecraft Game of the Year Edition",
+   "contentId": "UP4403-PPSA02517_00-TESLAVSLOVECRAFT",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02517_00/f78e43f0-3064-41f2-bd50-95994fcd6922-version.xml"
+  },
+  "PPSA02518": {
+   "name": "Tesla vs Lovecraft Game of the Year Edition",
+   "contentId": "EP4403-PPSA02518_00-TESLAVSLOVECRAFT",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02518_00/d01060a5-25cb-47b1-aa99-c4f5460bd4d6-version.xml"
+  },
+  "PPSA02622": {
+   "name": "Neon Chrome Overseer Edition",
+   "contentId": "UP4403-PPSA02622_00-NEONCHROME000000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02622_00/e768a8f0-dd1e-4dfb-b6ec-e935f6555220-version.xml"
+  },
+  "PPSA02623": {
+   "name": "Neon Chrome Overseer Edition",
+   "contentId": "EP4403-PPSA02623_00-NEONCHROME000000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02623_00/bd8f72ad-3fbc-466c-a281-91025f6f5171-version.xml"
+  },
+  "PPSA02712": {
+   "name": "Destruction AllStars™",
+   "contentId": "UP9000-PPSA02712_00-DALLSTARSPLUS001",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02712_00/af189fb6-c3b7-4e28-8d1b-8a903157a54c-version.xml"
+  },
+  "PPSA02752": {
+   "name": "Crimsonland",
+   "contentId": "UP4403-PPSA02752_00-CRIMSONLAND00000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02752_00/0b71e2d7-3f5a-4b16-a667-3bac788be80d-version.xml"
+  },
+  "PPSA02753": {
+   "name": "Crimsonland",
+   "contentId": "EP4403-PPSA02753_00-CRIMSONLAND00000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02753_00/4ef39353-9cef-45d2-a85c-1e2aeb2ff146-version.xml"
+  },
+  "PPSA03089": {
+   "name": "Mighty Fight Federation",
+   "contentId": "EP2099-PPSA03089_00-6213912243748758",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA03089_00/1e12c931-d6c4-4c93-84d9-b9e09eb1ce6c-version.xml"
+  },
+  "PPSA02806": {
+   "name": "Shing!",
+   "contentId": "EP4396-PPSA02806_00-SHINGGAME0000002",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02806_00/40f1a6da-caf7-4c4e-8205-dd6ffe92a405-version.xml"
+  },
+  "PPSA02957": {
+   "name": "Shing!",
+   "contentId": "UP4396-PPSA02957_00-SHINGGAME0000002",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02957_00/df848262-4bda-475c-8d38-a00d67666b6f-version.xml"
+  },
+  "PPSA02343": {
+   "name": "It Takes Two",
+   "contentId": "EP0006-PPSA02343_00-NUTSEU0000000000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02343_00/b437c912-d234-49fa-8321-ec699a103e05-version.xml"
+  },
+  "PPSA01780": {
+   "name": "OUTRIDERS",
+   "contentId": "JP0082-PPSA01780_00-3240586667901361",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01780_00/da6bfaec-a022-445c-9d4f-def5db664d13-version.xml"
+  },
+  "PPSA01556": {
+   "name": "Resident Evil Village",
+   "contentId": "UP0102-PPSA01556_00-VILLAGEFULLGAMEX",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01556_00/64e1df4f-8bdc-4522-9e33-a2ba49c72e53-version.xml"
+  },
+  "PPSA01416": {
+   "name": "MLB® The Show™ 21",
+   "contentId": "UP9000-PPSA01416_00-MLBTHESHOW21SHIP",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01416_00/a4822571-c53b-46fa-a574-bc6b2e87bef6-version.xml"
+  },
+  "PPSA03268": {
+   "name": "Disco Elysium",
+   "contentId": "UP6758-PPSA03268_00-6401393671841114",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA03268_00/ce8bc8d9-b115-40a4-926c-796220b46bdd-version.xml"
+  },
+  "PPSA03329": {
+   "name": "Disco Elysium",
+   "contentId": "EP6757-PPSA03329_00-0902745586622586",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA03329_00/edc89457-ce0a-48df-bfd2-175a458ea026-version.xml"
+  },
+  "PPSA01557": {
+   "name": "Resident Evil Village",
+   "contentId": "EP0102-PPSA01557_00-VILLAGEFULLGAMEX",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01557_00/4554eaa4-a11e-4e12-a49d-552bbadf8f60-version.xml"
+  },
+  "PPSA02955": {
+   "name": "FINAL FANTASY XIV Online",
+   "contentId": "EP0082-PPSA02955_00-FFXIVONLPS5000EU",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02955_00/4d97357b-a47f-46a4-bd7a-e88fa2b87474-version.xml"
+  },
+  "PPSA02862": {
+   "name": "FINAL FANTASY XIV Online",
+   "contentId": "JP0082-PPSA02862_00-FFXIVONLPS500000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02862_00/663b3e75-bc99-4a11-9408-53296c5dee72-version.xml"
+  },
+  "PPSA02954": {
+   "name": "FINAL FANTASY XIV Online",
+   "contentId": "UP0082-PPSA02954_00-FFXIVONLPS5000NA",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02954_00/3a00e0ca-3bd0-45e2-b332-eb7eb0676a5f-version.xml"
+  },
+  "PPSA02456": {
+   "name": "Subnautica Below Zero",
+   "contentId": "UP5245-PPSA02456_00-BELOWZERSUB38637",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02456_00/db3d16c6-2255-466c-b4cc-55cfe3aabe1f-version.xml"
+  },
+  "PPSA02457": {
+   "name": "Subnautica Below Zero",
+   "contentId": "EP5426-PPSA02457_00-BELOWZERSUB79247",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02457_00/1dbe3cf4-40b5-4752-9e9c-e98128c5d053-version.xml"
+  },
+  "PPSA01558": {
+   "name": "BIOHAZARD VILLAGE",
+   "contentId": "JP0102-PPSA01558_00-VILLAGEFULLGAMEX",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01558_00/4910ba3f-4457-4a9a-b339-77dd047996b0-version.xml"
+  },
+  "PPSA01560": {
+   "name": "BIOHAZARD VILLAGE Z Version",
+   "contentId": "JP0102-PPSA01560_00-VILLAGEFULLGAMEX",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01560_00/d5ca470e-399c-4d54-906a-5c0cec2a7592-version.xml"
+  },
+  "PPSA02219": {
+   "name": "World of Warships: Legends",
+   "contentId": "UP0680-PPSA02219_00-8502330301011232",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02219_00/b790a55d-f049-4b40-aae3-c8c8ab39ad30-version.xml"
+  },
+  "PPSA02218": {
+   "name": "World of Warships: Legends",
+   "contentId": "EP1566-PPSA02218_00-5279532307632591",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02218_00/29776756-9874-4e65-824f-0adf9d8df57a-version.xml"
+  },
+  "PPSA01559": {
+   "name": "Resident Evil Village",
+   "contentId": "HP0102-PPSA01559_00-VILLAGEFULLGAMEX",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01559_00/38d6c371-587f-446d-9dc6-6e21505427b9-version.xml"
+  },
+  "PPSA02562": {
+   "name": "Genshin Impact",
+   "contentId": "UP6262-PPSA02562_00-0000000000000000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02562_00/8da6a24c-e740-4531-a8e7-27d76970da26-version.xml"
+  },
+  "PPSA01763": {
+   "name": "Terminator: Resistance Enhanced",
+   "contentId": "EP4060-PPSA01763_00-TERMINATORPS5VER",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01763_00/7bd135d6-d6cd-4c94-9d77-52982cd21993-version.xml"
+  },
+  "PPSA02474": {
+   "name": "Terminator: Resistance Enhanced",
+   "contentId": "UP4060-PPSA02474_00-TERMINATORPS5VER",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02474_00/3f3388d6-54a2-4c65-9c57-e57339086ac3-version.xml"
+  },
+  "PPSA03163": {
+   "name": "Skyland: Heart of the Mountain",
+   "contentId": "EP1667-PPSA03163_00-SKYLAND00PS5SIEE",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA03163_00/681f8089-5be4-45d9-a1d0-b407fef3b2c1-version.xml"
+  },
+  "PPSA03164": {
+   "name": "Skyland: Heart of the Mountain",
+   "contentId": "UP1681-PPSA03164_00-SKYLAND00PS5SIEA",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA03164_00/fdaefd2a-d78f-4c06-86c0-f61812cd9916-version.xml"
+  },
+  "PPSA02174": {
+   "name": "SCARLET NEXUS",
+   "contentId": "EP0700-PPSA02174_00-SCRLTNXS00000000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02174_00/520667ff-5b57-46a9-be29-c79fb0461fa7-version.xml"
+  },
+  "PPSA01285": {
+   "name": "Returnal",
+   "contentId": "EP9000-PPSA01285_00-RETURNAL00000000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01285_00/ed9d3cfc-6d69-467b-ae1a-174f669e6640-version.xml"
+  },
+  "PPSA02169": {
+   "name": "Hood: Outlaws & Legends",
+   "contentId": "EP4133-PPSA02169_00-00000000HOODGAME",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02169_00/f41235fc-7536-4334-9671-1e5550d38376-version.xml"
+  },
+  "PPSA02170": {
+   "name": "Hood: Outlaws & Legends",
+   "contentId": "UP4133-PPSA02170_00-00000000HOODGAME",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02170_00/566eeec6-2af6-478d-9c76-2215a2a615c5-version.xml"
+  },
+  "PPSA02709": {
+   "name": "Aerial_Knight's Never Yield",
+   "contentId": "EP0822-PPSA02709_00-ANEVERYIELDSIEE5",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02709_00/d28e4557-3dfd-495c-9abd-ffe5d7a1a420-version.xml"
+  },
+  "PPSA01546": {
+   "name": "Call of the Sea",
+   "contentId": "EP2187-PPSA01546_00-CALLOFTHESEA0000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01546_00/ede0d65b-0d15-4043-9437-c217ca661ed4-version.xml"
+  },
+  "PPSA01545": {
+   "name": "Call of the Sea",
+   "contentId": "UP2320-PPSA01545_00-CALLOFTHESEA0000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01545_00/2f3c7a72-f2e3-4109-902b-81bfd3e41ab4-version.xml"
+  },
+  "PPSA01476": {
+   "name": "Ratchet & Clank: Rift Apart",
+   "contentId": "HP9000-PPSA01476_00-RATCHETCLANKRIFT",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01476_00/bcfebf6c-4fe6-4ce6-bcc2-3c9d9b7361bc-version.xml"
+  },
+  "PPSA01474": {
+   "name": "Ratchet & Clank: Rift Apart",
+   "contentId": "EP9000-PPSA01474_00-RATCHETCLANKRIFT",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01474_00/98b56a86-c0bb-48b1-b50b-89655eb04188-version.xml"
+  },
+  "PPSA02710": {
+   "name": "Aerial_Knight's Never Yield",
+   "contentId": "UP0825-PPSA02710_00-ANEVERYIELDSIEA5",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02710_00/1d1c70ac-8c87-4018-a610-0795f5abe134-version.xml"
+  },
+  "PPSA01475": {
+   "name": "Ratchet & Clank: Rift Apart",
+   "contentId": "JP9000-PPSA01475_00-RATCHETCLANKRIFT",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01475_00/a6de6319-7d2c-41d7-82d9-bbb37cda264d-version.xml"
+  },
+  "PPSA02658": {
+   "name": "Death Tales",
+   "contentId": "UP1594-PPSA02658_00-DEATHTALES000000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02658_00/7c897aaf-4ab6-4454-9dac-ddddb9c545f0-version.xml"
+  },
+  "PPSA02475": {
+   "name": "Terminator: Resistance Enhanced",
+   "contentId": "JP5918-PPSA02475_00-TERMINATORPS5VER",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02475_00/4fe4136c-86cd-42b0-89f5-a56bf4cb8baa-version.xml"
+  },
+  "PPSA02064": {
+   "name": "SCARLET NEXUS Demo Edition",
+   "contentId": "EP0700-PPSA02064_00-SCRLTNXSTRIAL000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02064_00/f77dbe99-1632-4e64-9b8c-4e818370222d-version.xml"
+  },
+  "PPSA02211": {
+   "name": "SCARLET NEXUS",
+   "contentId": "UP0700-PPSA02211_00-SCRLTNXS00000000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02211_00/312b868a-4ce5-49e3-b632-521fd6cc5777-version.xml"
+  },
+  "PPSA01913": {
+   "name": "The Persistence Enhanced Edition",
+   "contentId": "EP3393-PPSA01913_00-PERSISTENCEX2020",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01913_00/fc634223-f18a-454c-ba8d-2862bd0d65f8-version.xml"
+  },
+  "PPSA01776": {
+   "name": "SCARLET NEXUS",
+   "contentId": "JP0700-PPSA01776_00-SCRLTNXS00000000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01776_00/27254862-9e3a-4732-b28b-cad5c8c939cd-version.xml"
+  },
+  "PPSA01916": {
+   "name": "The Persistence Enhanced Edition",
+   "contentId": "UP3536-PPSA01916_00-PERSISTENCEX2020",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01916_00/aab0051e-335a-4c41-ac0d-ee05b798bc68-version.xml"
+  },
+  "PPSA03842": {
+   "name": "Family Mysteries 3: Criminal Mindset",
+   "contentId": "EP1667-PPSA03842_00-FAMILMYS3PS5SIEE",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA03842_00/3eeb4e59-4b5a-4254-932f-dc46d076022e-version.xml"
+  },
+  "PPSA03843": {
+   "name": "Family Mysteries 3: Criminal Mindset",
+   "contentId": "UP1681-PPSA03843_00-FAMILMYS3PS5SIEA",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA03843_00/b471a00e-2407-4db0-b65c-2b548e223cbf-version.xml"
+  },
+  "PPSA03656": {
+   "name": "STRANGER OF PARADISE FINAL FANTASY ORIGIN TRIAL VERSION",
+   "contentId": "JP0082-PPSA03656_00-SOPFFORIGINDEMO0",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA03656_00/8dd9430e-bce0-4893-8f39-a755f49c21ac-version.xml"
+  },
+  "PPSA02757": {
+   "name": "Tannenberg",
+   "contentId": "UP1676-PPSA02757_00-8251469094096997",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02757_00/c794cc3d-fef9-4f4e-9fd1-7b8043ddba3f-version.xml"
+  },
+  "PPSA02758": {
+   "name": "Verdun",
+   "contentId": "EP1662-PPSA02758_00-1206800080748220",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02758_00/1dbc7a63-a6e2-4dcd-a7a7-3c51282f9d72-version.xml"
+  },
+  "PPSA02759": {
+   "name": "Verdun",
+   "contentId": "UP1676-PPSA02759_00-2386332613796784",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02759_00/ce42dac8-863e-41bd-af17-c227f26bb268-version.xml"
+  },
+  "PPSA02756": {
+   "name": "Tannenberg",
+   "contentId": "EP1662-PPSA02756_00-9956598540657310",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02756_00/ee50d06d-1b68-49bb-891b-64c1cfd93c8f-version.xml"
+  },
+  "PPSA02017": {
+   "name": "The Elder Scrolls Online",
+   "contentId": "UP1003-PPSA02017_00-OSPREYGAMECLIENT",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02017_00/299182b9-c9c9-4187-83b7-9d6d92236b57-version.xml"
+  },
+  "PPSA02018": {
+   "name": "The Elder Scrolls Online",
+   "contentId": "EP1003-PPSA02018_00-OSPREYGAMECLIENT",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02018_00/6483e5b3-0536-4115-8eb6-cd3295768e40-version.xml"
+  },
+  "PPSA02697": {
+   "name": "F1® 2021",
+   "contentId": "UP4001-PPSA02697_00-F12021PS5AMASTER",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02697_00/b0444b9e-52ff-4b35-9aeb-20a84796356c-version.xml"
+  },
+  "PPSA02696": {
+   "name": "F1® 2021",
+   "contentId": "EP4001-PPSA02696_00-F12021PS5EMASTER",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02696_00/765bda07-7103-4557-92da-f3834d04fba5-version.xml"
+  },
+  "PPSA02745": {
+   "name": "Tales of Arise",
+   "contentId": "EP0700-PPSA02745_00-TOARISEPS5000001",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02745_00/9aedb751-6ff7-4a24-b007-23239e20c866-version.xml"
+  },
+  "PPSA01929": {
+   "name": "緋紅結繫",
+   "contentId": "HP0700-PPSA01929_00-SCRLTNXS00000000",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA01929_00/6dd8ef55-32df-499e-9b4c-f7f504ef121a-version.xml"
+  },
+  "PPSA03711": {
+   "name": "Hades",
+   "contentId": "EP4484-PPSA03711_00-3235764131417729",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA03711_00/94ee8c83-b0d6-4ece-b58c-357e5bb78a52-version.xml"
+  },
+  "PPSA02431": {
+   "name": "Human Fall Flat",
+   "contentId": "UP4395-PPSA02431_00-HFFGAME000000PS5",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02431_00/2dcadcea-50f3-4bac-b7c3-3d7317876068-version.xml"
+  },
+  "PPSA02429": {
+   "name": "Human Fall Flat",
+   "contentId": "EP4395-PPSA02429_00-HFFGAME000000PS5",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02429_00/8c970549-4ffe-4312-9ca1-acabb5f67a86-version.xml"
+  },
+  "PPSA02388": {
+   "name": "A Plague Tale: Innocence",
+   "contentId": "UP4133-PPSA02388_00-APLAGUETALEGAME0",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA02388_00/acc5c571-6615-4061-b337-f5ae49f1b849-version.xml"
+  },
+  "PPSA03039": {
+   "name": "Chicory: A Colorful Tale",
+   "contentId": "UP0406-PPSA03039_00-APP0990000000022",
+   "versionXml": "https://sgst.prod.dl.playstation.net/sgst/prod/00/np/PPSA03039_00/9b0f68ab-3062-4c8d-9935-9b09cd0247d9-version.xml"
+  },
+  "PPSA03420": {
+   "name": "Grand Theft Auto V",
+   "contentId": "UP1004-PPSA03420_00-GTAONLINEDIGITAL",
+   "scPkg": "https://sgst.prod.dl.playstation.net/sgst/prod/00/PPSA03420_00/app/info/45/f_34d93c4821e6fc4f033b32e9e585a94f7d0dac5f05633f27d68df239fe233e1d/UP1004-PPSA03420_00-GTAONLINEDIGITAL_sc.pkg",
+   "scVersion": "01.011.001"
+  },
+  "PPSA21567": {
+   "name": "ASTRO BOT",
+   "contentId": "EP9000-PPSA21567_00-0000000000000000",
+   "scPkg": "https://sgst.prod.dl.playstation.net/sgst/prod/00/PPSA21567_00/app/info/78/f_5d3688e92087051d798948fde4943cd8c485686c78f8285627a16933dcfaa9cd/EP9000-PPSA21567_00-0000000000000000_sc.pkg",
+   "scVersion": "01.019.000"
+  },
+  "PPSA05031": {
+   "name": "Ghost of Tsushima",
+   "contentId": "EP9000-PPSA05031_00-GHOSTSHIP0000000",
+   "scPkg": "https://sgst.prod.dl.playstation.net/sgst/prod/00/PPSA05031_00/app/info/37/f_3504a74b1b6ebab8dcca27ad19f2d5de84142a705047d3a37fabcf5e95766b7f/EP9000-PPSA05031_00-GHOSTSHIP0000000_sc.pkg",
+   "scVersion": "02.025.000"
+  },
+  "PPSA22327": {
+   "name": "Forza Horizon 5",
+   "contentId": "UP6312-PPSA22327_00-0629872585919347",
+   "scPkg": "https://sgst.prod.dl.playstation.net/sgst/prod/00/PPSA22327_00/app/info/121/f_737f8b55e99c76db48e5334a2908f67424c0d072fade050da33b342719f3ac11/UP6312-PPSA22327_00-0629872585919347_sc.pkg",
+   "scVersion": "01.688.296"
+  },
+  "PPSA26344": {
+   "name": "Ghost of Yōtei",
+   "contentId": "UP9000-PPSA26344_00-GHOST2SHIP000000",
+   "scPkg": "https://sgst.prod.dl.playstation.net/sgst/prod/00/PPSA26344_00/app/info/141/f_f29e7a12b19c4b2531897935d32c3e3c66777bdb372810311dd6e6fc4d558e55/UP9000-PPSA26344_00-GHOST2SHIP000000_sc.pkg",
+   "scVersion": "02.010.000"
+  },
+  "PPSA01372": {
+   "name": "RIDERS REPUBLIC™",
+   "contentId": "EP0001-PPSA01372_00-MADGAMESCEEEUR00",
+   "scPkg": "https://sgst.prod.dl.playstation.net/sgst/prod/00/PPSA01372_00/app/info/80/f_977847153d53f07e0aa764ca1d34b378b40f25aa6c882aa0db20f456c369b488/EP0001-PPSA01372_00-MADGAMESCEEEUR00_sc.pkg",
+   "scVersion": "01.033.000"
+  },
+  "PPSA01521": {
+   "name": "Horizon Forbidden West",
+   "contentId": "EP9000-PPSA01521_00-FORBIDDENWESTPS5",
+   "scPkg": "https://sgst.prod.dl.playstation.net/sgst/prod/00/PPSA01521_00/app/info/58/f_f9d00fc6d7dc52d054a99267094e15778a4505ce673a3532dee6027afab14b5d/EP9000-PPSA01521_00-FORBIDDENWESTPS5_sc.pkg",
+   "scVersion": "01.030.000"
+  },
+  "PPSA08330": {
+   "name": "God of War Ragnarök",
+   "contentId": "EP9000-PPSA08330_00-GOWRAGNAROK00000",
+   "scPkg": "https://sgst.prod.dl.playstation.net/sgst/prod/00/PPSA08330_00/app/info/171/f_90e7172c9ef445355a406e15eed7e7a1bc184856d5c36a0e93fe77b7e47144dc/EP9000-PPSA08330_00-GOWRAGNAROK00000_sc.pkg",
+   "scVersion": "06.006.000"
+  },
+  "PPSA25344": {
+   "name": "Sword Of The Sea",
+   "contentId": "EP0292-PPSA25344_00-0946238103518617",
+   "scPkg": "https://sgst.prod.dl.playstation.net/sgst/prod/00/PPSA25344_00/app/info/22/f_6d9e032e6db210152b27d550b2e251e7a31b81240a4dcbc45b0ad6eaf33ddb9f/EP0292-PPSA25344_00-0946238103518617_sc.pkg",
+   "scVersion": "01.600.000"
+  }
+ },
+ "ps4": {
+  "CUSA44560": "A Little to the Left",
+  "CUSA29611": "A Short Hike",
+  "CUSA39157": "A Space for the Unbound",
+  "CUSA14673": "AI: The Somnium Files",
+  "CUSA23853": "ANNO: Mutationem",
+  "CUSA01329": "Assassin's Creed Chronicles: China",
+  "CUSA44317": "Blasphemous 2",
+  "CUSA23370": "Call of The Sea",
+  "CUSA40576": "Citizen Sleeper",
+  "CUSA16579": "Cyberpunk 2077",
+  "CUSA46034": "Darkest Dungeon II",
+  "CUSA09176": "Days Gone",
+  "CUSA08032": "Dead by Daylight",
+  "CUSA01599": "Devil May Cry 4: Special Edition",
+  "CUSA02664": "DISGAEA 5: ALLIANCE OF VENGEANCE",
+  "CUSA04301": "Dreams",
+  "CUSA12555": "Dying Light 2 Stay Human",
+  "CUSA29567": "Eiyuden Chronicle: Hundred Heroes",
+  "CUSA05308": "Elite Dangerous",
+  "CUSA17732": "Empire of Sin",
+  "CUSA26204": "ENDLESS Dungeon",
+  "CUSA12054": "Fallout 76",
+  "CUSA28067": "FAR: Changing Tides",
+  "CUSA33816": "Final Fantasy",
+  "CUSA33820": "Final Fantasy II",
+  "CUSA33824": "Final Fantasy III",
+  "CUSA33828": "Final Fantasy IV",
+  "CUSA08836": "Final Fantasy IX",
+  "CUSA33832": "Final Fantasy V",
+  "CUSA33836": "Final Fantasy VI",
+  "CUSA16134": "Flowers Are Dead",
+  "CUSA45332": "Foamstars",
+  "CUSA04129": "Furi",
+  "CUSA32709": "Ghost of Tsushima DIRECTOR'S CUT",
+  "CUSA17676": "Golf With Your Friends",
+  "CUSA26347": "Green Hell",
+  "CUSA13285": "Hollow Knight Voidheart Edition",
+  "CUSA24705": "Horizon Forbidden West",
+  "CUSA07208": "Human: Fall Flat",
+  "CUSA04740": "I Am Setsuna",
+  "CUSA32883": "Inscryption",
+  "CUSA00470": "Journey",
+  "CUSA05179": "Killing Floor 2",
+  "CUSA00008": "KILLZONE SHADOW FALL",
+  "CUSA11060": "Kingdom Hearts III",
+  "CUSA10900": "Kingdom: New Lands",
+  "CUSA19579": "Knockout City",
+  "CUSA06511": "LEGO CITY Undercover",
+  "CUSA11550": "LEGO DC Super-Villains",
+  "CUSA02979": "LEGO Worlds",
+  "CUSA01400": "Magicka 2",
+  "CUSA24103": "Marvel's Guardians of the Galaxy",
+  "CUSA02475": "MATTERFALL",
+  "CUSA00773": "MONOPOLY PLUS",
+  "CUSA33717": "MORDHAU",
+  "CUSA00967": "Mortal Kombat X",
+  "CUSA23264": "Need for Speed: Hot Pursuit - Remastered",
+  "CUSA51045": "Neva",
+  "CUSA23463": "Overcooked! All You Can Eat",
+  "CUSA04950": "Oxenfree",
+  "CUSA35021": "Pathfinder: Wrath of the Righteous - Enhanced Edition",
+  "CUSA36582": "Prince of Persia The Lost Crown",
+  "CUSA03487": "Prison Architect",
+  "CUSA14081": "PUBG: Battlegrounds",
+  "CUSA01280": "Q*Bert: Rebooted",
+  "CUSA05667": "Rain World",
+  "CUSA33387": "Resident Evil 4",
+  "CUSA18008": "Resident Evil Village",
+  "CUSA06314": "Resident Evil: Revelations",
+  "CUSA05716": "Rise of the Tomb Raider: 20 Year Celebration",
+  "CUSA01163": "Rocket League",
+  "CUSA06313": "Sackboy: A Big Adventure",
+  "CUSA14669": "Sayonara Wild Hearts",
+  "CUSA16075": "Sniper Elite 5",
+  "CUSA00040": "Sound Shapes",
+  "CUSA04323": "South Park: The Fractured but Whole",
+  "CUSA20160": "Spiritfarer",
+  "CUSA05526": "STEEP",
+  "CUSA31497": "Street Fighter 6",
+  "CUSA20492": "Super Monkey Ball: Banana Mania",
+  "CUSA01037": "Surgeon Simulator: A&E Anniversary Edition",
+  "CUSA00861": "Surgeon Simulator: Anniversary Edition",
+  "CUSA17885": "The Dark Pictures Anthology: Little Hope",
+  "CUSA14102": "The Dark Pictures Anthology: Man of Medan",
+  "CUSA00086": "The Elder Scrolls Online",
+  "CUSA10527": "The Gardens Between",
+  "CUSA15268": "The Messenger",
+  "CUSA04849": "The Surge",
+  "CUSA08368": "theHunter: Call of the Wild",
+  "CUSA14390": "Tom Clancy's Ghost Recon Breakpoint",
+  "CUSA12630": "Tom Clancy's The Division 2",
+  "CUSA05198": "Tricky Towers",
+  "CUSA26967": "Tunic",
+  "CUSA24605": "Two Point Campus",
+  "CUSA02344": "Uncharted: The Nathan Drake Collection",
+  "CUSA23081": "Untitled Goose Game",
+  "CUSA03468": "Vampyr",
+  "CUSA10564": "Warhammer 40,000: Inquisitor - Martyr",
+  "CUSA13645": "Warhammer: Vermintide 2",
+  "CUSA06238": "Wattam"
+ },
+ "ps4Originals": {
+  "CUSA00341": {
+   "name": "Uncharted 4: A Thief's End",
+   "pkg": "http://gs2.ww.prod.dl.playstation.net/gs2/appkgo/prod/CUSA00341_00/1/f_866c6ab5d0032bc526b8e0963d402efad9f32ca6d3744502d384d3513e30bafb/f/UP9000-CUSA00341_00-UNCHARTED4000000_0.pkg",
+   "header": "2ea8c8736d7a6af16e125fd79a1bce4dc47d88ecaa7c690f87435481aa24cf97"
+  },
+  "CUSA00552": {
+   "name": "The Last of Us Remastered",
+   "pkg": "http://gs2.ww.prod.dl.playstation.net/gs2/appkgo/prod/CUSA00552_00/10/f_d5fa03d168efbba7df8ae1b14d078e28ff46093ab5f7041dfe69f33b05976157/f/UP9000-CUSA00552_00-THELASTOFUS00000_0.pkg",
+   "header": "ec6f0a6d4374c5c15b0df4266f107cd43f3d40340d28ec2f3fe6a8808fb4f217"
+  },
+  "CUSA00557": {
+   "name": "The Last of Us Remastered",
+   "pkg": "http://gs2.ww.prod.dl.playstation.net/gs2/appkgo/prod/CUSA00557_00/1/f_1d87e2882c270a9e9419d5ef55ed70927a7b4b0c4a3df1e841c6d582902d9789/f/EP9000-CUSA00557_00-THELASTOFUS00000_0.pkg",
+   "header": "41dc03d244e77aa39e2054820eaaf6980b1b0daac9fae74076a545f23601f20b"
+  },
+  "CUSA02299": {
+   "name": "Marvel's Spider-Man",
+   "pkg": "http://gs2.ww.prod.dl.playstation.net/gs2/appkgo/prod/CUSA02299_00/2/f_b215964ca72fc114da7ed38b3a8e16ca79bd1a3538bd4160b230867b2f0a92e0/f/UP9000-CUSA02299_00-MARVELSSPIDERMAN_0.pkg",
+   "header": "fc0f0e522b23e93d3e62405b2c69b5301cd381f550609f2f89a6d2bb5529059b"
+  },
+  "CUSA11995": {
+   "name": "Marvel's Spider-Man",
+   "pkg": "http://gs2.ww.prod.dl.playstation.net/gs2/appkgo/prod/CUSA11995_00/2/f_06f929df51005e33b80dbe179a124eb0b9d814cba6abcd642289a33670f628f3/f/EP9000-CUSA11995_00-MARVELSSPIDERMAN_0.pkg",
+   "header": "ecff62aef64ae35186e7f8307bbbfd0e2b6685824d84b5d2cea786acffb87555"
+  },
+  "CUSA08034": {
+   "name": "Shadow of the Colossus",
+   "pkg": "http://gs2.ww.prod.dl.playstation.net/gs2/appkgo/prod/CUSA08034_00/1/f_8bb2c6a299a8eb47ff6e7625499d07b66ac37afc37202ed441ac272b32463e5c/f/UP9000-CUSA08034_00-SOTC0000000000US_0.pkg",
+   "header": "eadb028ca3582df772f0e51a2eeba72ba14a7c42752cad9b590a6fb671f77c13"
+  },
+  "CUSA03627": {
+   "name": "The Last Guardian",
+   "pkg": "http://gs2.ww.prod.dl.playstation.net/gs2/appkgo/prod/CUSA03627_00/1/f_0ee8e574339e49b7ca6084c02957e48e5fd281845ccf131bae7767b321b5179b/f/UP9000-CUSA03627_00-LASTGUARDIANUS00_0.pkg",
+   "header": "1458df97ba6fea3e6b5c84d2119066dfdc10f738b1a576ccb7118d7b9593e27e"
+  },
+  "CUSA03745": {
+   "name": "The Last Guardian",
+   "pkg": "http://gs2.ww.prod.dl.playstation.net/gs2/appkgo/prod/CUSA03745_00/1/f_17b43baf7515a0202cbd52864c20240fb2445311dadf5f99f5b185e2f64962b4/f/EP9000-CUSA03745_00-LASTGUARDIANEU00_0.pkg",
+   "header": "b29d1ac9076fcb5ecc0a15bd3d40affc5c8d3e9df7abfb59bfba0b3deea59cd4"
+  },
+  "CUSA00004": {
+   "name": "inFAMOUS Second Son",
+   "pkg": "http://gs2.ww.prod.dl.playstation.net/gs2/appkgo/prod/CUSA00004_00/3/f_5b838ce58a016e810c1feef7c2414ca93a1fcd6334166d3ecbbf205d059d970e/f/EP9000-CUSA00004_00-SECONDSONSHIP000_0.pkg",
+   "header": "3093bc160bdd1e72d7f508e9b12c8a5d5cb3f8f1fc06dfe84a8c5212e4b708b0"
+  },
+  "CUSA00223": {
+   "name": "inFAMOUS Second Son",
+   "pkg": "http://gs2.ww.prod.dl.playstation.net/gs2/appkgo/prod/CUSA00223_00/1/f_ccb9e2ae53f9ad28c63e8fdd20ca136419e9646bd427f0ec72821dd8cf07bddd/f/UP9000-CUSA00223_00-SECONDSONSHIP000_0.pkg",
+   "header": "db71b628d7dcac909e8761d320b62d749604f4963d3af4220e855b6f26d1fe25"
+  },
+  "CUSA04551": {
+   "name": "NieR:Automata",
+   "pkg": "http://gs2.ww.prod.dl.playstation.net/gs2/appkgo/prod/CUSA04551_00/4/f_604a7b35626d581d11649f56239f33377164d5819431ecef2fd2a3f0fd71dc7c/f/UP0082-CUSA04551_00-ANDROIDS20030612_0.pkg",
+   "header": "39370427aa52bd3259b8e4e86493ddfecbf48f9b2b79ab0dbb03120e4303426c"
+  },
+  "CUSA04480": {
+   "name": "NieR:Automata",
+   "pkg": "http://gs2.ww.prod.dl.playstation.net/gs2/appkgo/prod/CUSA04480_00/3/f_78ddacf8255dcca109dfb8fe681f72367c6dd572d202d1d02d055db36ecb3afe/f/EP0082-CUSA04480_00-ANDROIDS20030612_0.pkg",
+   "header": "5ecdb615af6c11371d79c4c25b8a39c5789863ce80c164462a4eadcae813d94e"
+  },
+  "CUSA17416": {
+   "name": "Persona 5 Royal",
+   "pkg": "http://gs2.ww.prod.dl.playstation.net/gs2/appkgo/prod/CUSA17416_00/4/f_3eec3a900d41d50a500e12d59029dd32fe04637ef10d0a517983dd5a81bbe917/f/UP0177-CUSA17416_00-PERSONA5R0000000_0.pkg",
+   "header": "480db32a36ec8e3bc58f22d8884d2a46660e8e6ca5b048ff5719b66e8c43761f"
+  },
+  "CUSA17419": {
+   "name": "Persona 5 Royal",
+   "pkg": "http://gs2.ww.prod.dl.playstation.net/gs2/appkgo/prod/CUSA17419_00/1/f_6fdfa21bdb89003a5f7ff32cfdb46f3db5ca7e75cec38191eed9a1d9b064926c/f/EP0177-CUSA17419_00-PERSONA5R0000000_0.pkg",
+   "header": "edaf92f1dcef6b0c3798edbdca222c7942bae89fced0c22575c3bfd581d66a48"
+  },
+  "CUSA00744": {
+   "name": "Minecraft",
+   "pkg": "http://gs2.ww.prod.dl.playstation.net/gs2/appkgo/prod/CUSA00744_00/5/f_55ca325e8476cedd8d335fc94ee94b7c1408484dd90a1535ba9ac078702884a7/f/UP4433-CUSA00744_00-MINECRAFTPS40000.pkg",
+   "header": "6063cae255899c46118dee8a0e90850a1582e338354e2f00ffc6e3e8caef69ee"
+  },
+  "CUSA00265": {
+   "name": "Minecraft",
+   "pkg": "http://gs2.ww.prod.dl.playstation.net/gs2/appkgo/prod/CUSA00265_00/8/f_bacfbfdaeeb435ba8b839b944e2d070a5b97d3239c37871fe834be1d1628fc89/f/EP4433-CUSA00265_00-MINECRAFTPS40000.pkg",
+   "header": "d3894cac4fd1cad57b8065155f61bdc142bdfacaf2273ff7896d738eb6af1692"
+  },
+  "CUSA07737": {
+   "name": "Uncharted: The Lost Legacy",
+   "pkg": "http://gs2.ww.prod.dl.playstation.net/gs2/appkgo/prod/CUSA07737_00/1/f_9ab2d4bb83c390b36acd4621f6d02efcc9215e18eada9ec426b6cd1d9cc42e71/f/UP9000-CUSA07737_00-UNCHD4LOSTLEGACY_0.pkg",
+   "header": "b094d55945b08c1ae83a72662c4ac9d0ade676b81735b875e3735aeb2e2f13ee"
+  },
+  "CUSA07875": {
+   "name": "Uncharted: The Lost Legacy",
+   "pkg": "http://gs2.ww.prod.dl.playstation.net/gs2/appkgo/prod/CUSA07875_00/3/f_bfe18275c993e66a4a471df4fed24efbcd8c598270de9fad606471f60b0d77dd/f/EP9000-CUSA07875_00-UNCHD4LOSTLEGACY_0.pkg",
+   "header": "9a3576ac607e1701ddc8579344db54998b88ca52548ee119c065f53472202147"
+  },
+  "CUSA01715": {
+   "name": "God of War III Remastered",
+   "pkg": "http://gs2.ww.prod.dl.playstation.net/gs2/appkgo/prod/CUSA01715_00/3/f_ad85928611fcd521751f612177ebdeff1750fa6f97afe8e8ca1772c6390e90c9/f/EP9000-CUSA01715_00-0000GODOFWAR3PS4_0.pkg",
+   "header": "a090cc8c8ddd3b2ae4b95361c507330e2229addbba8cf99bc69c2b388aea1c48"
+  },
+  "CUSA01623": {
+   "name": "God of War III Remastered",
+   "pkg": "http://gs2.ww.prod.dl.playstation.net/gs2/appkgo/prod/CUSA01623_00/3/f_3f27d54eb0b6618f8c569d0dec3e08211232b56400f9d06daf20d9886f7bd00f/f/UP9000-CUSA01623_00-0000GODOFWAR3PS4_0.pkg",
+   "header": "217a54f7dcafef5a5c7c7fd8040540e8a1d84517618779733944a25d21ed941d"
+  }
+ }
+}

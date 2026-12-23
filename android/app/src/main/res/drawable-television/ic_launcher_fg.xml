@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the TV's icon is all in its background (drawable-television-nodpi/ic_launcher_bg.png): the TV
+     launcher zooms in to the middle ~56 of the 108 dp, which cut the phone icon's triangle and controller off -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#00000000" />
+</shape>

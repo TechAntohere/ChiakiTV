@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the launch screen's icon: Android shows the middle two thirds of it, cut to a circle. The art as a rounded square just
+     over half the width (148 of 288 dp), its corners inside that circle -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_splash_art"
+    android:inset="24.3%" />

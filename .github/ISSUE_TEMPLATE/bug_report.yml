@@ -1,0 +1,64 @@
+name: Bug report
+description: Something doesn't work the way it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Press ...
+        3. See ...
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Where
+      options:
+        - Remote Play (PS5)
+        - Remote Play (PS4)
+        - Cloud (PS5 games)
+        - Cloud (PS4 / PS3 catalog)
+        - Home screen / menus
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: e.g. Xiaomi Mi TV Stick 4K, Android TV 11
+    validations:
+      required: true
+  - type: input
+    id: controller
+    attributes:
+      label: Controller(s)
+      placeholder: e.g. DualSense over Bluetooth, two pads
+  - type: input
+    id: version
+    attributes:
+      label: Chiaki TV version
+      description: Shown in About.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Problem report or logs
+      description: Attach the problem report from About › Report a problem if you can. Remove anything personal.
+  - type: checkboxes
+    id: own-words
+    attributes:
+      label: Confirmation
+      options:
+        - label: I wrote this report myself (not pasted from an AI chatbot) and checked it isn't already reported.
+          required: true
