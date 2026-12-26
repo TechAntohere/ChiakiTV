@@ -47,7 +47,7 @@ object DebugFlags {
     @Volatile var hapticsJoinRight = true
     /** Debug "Controller: mute button": the pad's mute button mutes the mic of a Remote Play stream, its light stays on
      *  (our reports leave both to Android) and a notice says which */
-    @Volatile var micButton = false
+    @Volatile var micButton = true
     /** Debug "Haptics: strength": index into [HAPTICS_STRENGTHS], on top of the console's own setting. Live */
     val HAPTICS_STRENGTHS = doubleArrayOf(1.0, 0.75, 0.5)
     @Volatile var hapticsStrengthIndex = 0

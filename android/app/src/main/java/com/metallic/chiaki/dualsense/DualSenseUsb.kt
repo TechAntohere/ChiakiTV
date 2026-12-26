@@ -858,7 +858,7 @@ internal class DualSenseUsbPad private constructor(
 			DualSenseUsb.muted = muted
 			wake()
 			Log.w(TAG, "mute button: muted=$muted")
-			DualSenseBtStreamFeedback.micMuteListener?.invoke(muted)
+			DualSenseBtStreamFeedback.micMuteListener?.invoke(muted, true)
 		}
 		muteDown = mute
 	}
@@ -869,7 +869,7 @@ internal class DualSenseUsbPad private constructor(
 		if(jackSeen) jackChanged(jack, notice = true)
 		// (known since Home, so not a change: the stream's main mix goes there all the same)
 		if(jack) DualSenseBtStreamFeedback.anyJackListener?.invoke(true)
-		if(DualSenseUsb.muted) DualSenseBtStreamFeedback.micMuteListener?.invoke(true)
+		if(DualSenseUsb.muted) DualSenseBtStreamFeedback.micMuteListener?.invoke(true, false)
 	}
 
 	private fun jackChanged(plugged: Boolean, notice: Boolean)

@@ -1295,6 +1295,8 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		if(com.metallic.chiaki.dualsense.DualSenseUsb.input === viewModel.input) com.metallic.chiaki.dualsense.DualSenseUsb.input = null
 		com.metallic.chiaki.dualsense.DualSenseUsb.listeners -= wiredPadListener
 		DualSenseBtStreamFeedback.anyJackListener = null
+		if(DualSenseBtStreamFeedback.micMuteListener === padMuteListener) DualSenseBtStreamFeedback.micMuteListener = null
+		if(DualSenseBtStreamFeedback.jackNoticeListener === padJackListener) DualSenseBtStreamFeedback.jackNoticeListener = null
 		DualSenseStreamAudioRouter.setMainMixMirror(false)
 		// the stream's jack readings: Home reads the controllers' own status again
 		com.metallic.chiaki.cloudpadui.data.ControllerJacks.clear()
@@ -1727,8 +1729,8 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 			ViewGroup.LayoutParams.MATCH_PARENT
 		))
 		// Debug "Controller: mute button": it switches the mic we send to the console (Remote Play only)
-		DualSenseBtStreamFeedback.micMuteListener = if(viewModel.connectInfo.sessionType != com.metallic.chiaki.lib.StreamSessionType.REMOTE_PLAY) null
-		else { muted ->
+		padMuteListener = if(viewModel.connectInfo.sessionType != com.metallic.chiaki.lib.StreamSessionType.REMOTE_PLAY) null
+		else { muted, pressed ->
 			runOnUiThread {
 				if(!isDestroyed && viewModel.session.padMicMuted != muted)
 				{
@@ -1742,13 +1744,15 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 						if(!connectScreenUp) com.metallic.chiaki.cloudpadui.data.Notices.info("Microphone muted",
 							"Press the mute button to unmute", R.drawable.ic_microphone_off)
 					}
-					else unmuteFromPad()
+					// (back from a drop, unmuted by itself: the microphone stays off until it's pressed or switched on)
+					else if(pressed) unmuteFromPad()
 				}
 			}
 		}
+		DualSenseBtStreamFeedback.micMuteListener = padMuteListener
 		// the first jack reading of each pad at stream start is its current state, not a change: record it silently
 		val jackKnown = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
-		DualSenseBtStreamFeedback.jackNoticeListener = listener@{ slot, plugged ->
+		padJackListener = listener@{ slot, plugged ->
 			val before = jackKnown.put(slot, plugged)
 			if(before == null || before == plugged) return@listener
 			// the headphones icon, not the controller ring: the card is about the jack (the player is in the text)
@@ -1758,7 +1762,12 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 				R.drawable.ic_ctl_headphones
 			)
 		}
+		DualSenseBtStreamFeedback.jackNoticeListener = padJackListener
 	}
+
+	/** This screen's own, cleared as it goes (unless the next stream's are in already): they kept it in memory. */
+	private var padMuteListener: ((Boolean, Boolean) -> Unit)? = null
+	private var padJackListener: ((Int, Boolean) -> Unit)? = null
 
 	/** This stream has shown the tip: a reconnect doesn't bring it up again. */
 	private var menuTipOffered = false

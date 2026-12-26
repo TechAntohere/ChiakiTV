@@ -265,8 +265,8 @@ object Settings {
                     sub = "On: the stream menu takes a little of the game's colour. Phones only"),
                 SItem("Stream menu: game colour on cards", "tg", initial = 0, tag = "stream",
                     sub = "On: its cards and buttons take a little of it too. Phones only"),
-                SItem("Controller: mute button", "tg", initial = 0, tag = "stream",
-                    sub = "Remote Play: the DualSense's mute button mutes your microphone and turns it back on, its orange light stays on while muted, and a notice says which. Works while streaming"),
+                SItem("Controller: mute button", "tg", initial = 1, tag = "stream",
+                    sub = "On (default), over Bluetooth, in Remote Play: the DualSense's mute button mutes your microphone and turns it back on, its orange light stays on while muted, and a notice says which. Works while streaming"),
                 SItem(MIC_TEST, "tg", initial = 0, sub = MIC_TEST_SUB),
                 SItem("Haptics: record 20 s", "go", tag = "stream",
                     sub = "Saves the next 20 s of the console's haptics and the bytes sent to the controller, to " +

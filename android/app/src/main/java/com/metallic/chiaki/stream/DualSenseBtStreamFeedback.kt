@@ -119,8 +119,9 @@ class DualSenseBtStreamFeedback(
         @Volatile var anyJackListener: ((Boolean) -> Unit)? = null
         /** Any pad's jack changed (its player slot, plugged): the stream screen's notification cards. */
         @Volatile var jackNoticeListener: ((Int, Boolean) -> Unit)? = null
-        /** Player 1's mute button (Debug "Controller: mute button"), read with the jack: up to 1.5 s after the press. */
-        @Volatile var micMuteListener: ((Boolean) -> Unit)? = null
+        /** Player 1's mute button (Debug "Controller: mute button"), read with the jack: up to 1.5 s after the press.
+         *  (muted, pressed): not pressed = how the controller is on its first reading, or once it's back after a drop. */
+        @Volatile var micMuteListener: ((Boolean, Boolean) -> Unit)? = null
 
         private fun applyAnyJackRoute()
         {
@@ -1794,6 +1795,12 @@ class DualSenseBtStreamFeedback(
                                 }
                             }
                         }
+                        // Player 1's controller gone, or not answering: it comes back unmuted by itself, so its next
+                        // reading is where it stands and no press (that switched the microphone on). Without it the bridge
+                        // reads another DualSense, whose mute button isn't player 1's
+                        val ownPad = pinnedAddress == null ||
+                            runCatching { liveBridge.getSelectedDevice()?.address }.getOrNull().equals(pinnedAddress, ignoreCase = true)
+                        if(!result.success || !ownPad) lastMicMuted = null
                         if(result.success && result.report != null)
                         {
                             val status = DualSenseInfoParser.parseInputStatus(result.report)
@@ -1805,11 +1812,12 @@ class DualSenseBtStreamFeedback(
                                 controllerBatteryPercent =
                                     status.batteryPercent.removeSuffix("%").toIntOrNull()?.coerceIn(0, 100)
                                 controllerPowerState = status.powerState
-                                if(isSlotZero && com.metallic.chiaki.cloudpadui.data.DebugFlags.micButton && status.micMuted != lastMicMuted)
+                                if(isSlotZero && ownPad && com.metallic.chiaki.cloudpadui.data.DebugFlags.micButton && status.micMuted != lastMicMuted)
                                 {
+                                    val pressed = lastMicMuted != null
                                     lastMicMuted = status.micMuted
-                                    Log.i(TAG_STREAM, "mute button: muted=${status.micMuted}")
-                                    micMuteListener?.invoke(status.micMuted)
+                                    Log.i(TAG_STREAM, "mute button: muted=${status.micMuted} pressed=$pressed")
+                                    micMuteListener?.invoke(status.micMuted, pressed)
                                 }
                                 val plugged = status.headphonesPlugged
                                 // this pad's own route, re-applied every poll so nothing (a resume re-sync) can leave
