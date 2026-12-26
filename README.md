@@ -4,14 +4,14 @@
 
 # Chiaki TV
 
-Play your PlayStation games on an Android TV, TV stick or tablet.
+Play your PlayStation games on an Android TV, TV stick, tablet or phone.
 
 Stream via Remote Play or Cloud: current-gen games and the PS Now (PS Plus Premium) catalog, in a console-style
 interface. A DualSense-first experience.
 
 **PS5 cloud streaming isn't available right now.** Remote Play on PS5 and PS4 and the PS Now catalog work as normal.
 
-**Connect the controller only when the app is open**, and reconnect it when you reopen the app.
+**Over Bluetooth, connect the controller only when the app is open**, and reconnect it when you reopen the app.
 
 <p align="center">
   <a href="https://github.com/TechAntohere/ChiakiTV/releases"><img src="https://img.shields.io/github/v/release/TechAntohere/ChiakiTV?include_prereleases&label=Latest%20download&style=for-the-badge&color=1F8A5B" alt="Latest download"></a>
@@ -63,9 +63,10 @@ In Remote Play PS5, 3D Audio can be switched on and off from the stream menu whi
 
 **Cloud game library:** see which games you own and which come from PS Plus, and filter by platform and genre.
 
-### Wireless DualSense-first experience
+### DualSense-first experience
 
-Everything below works over Bluetooth, no cable or dongle.
+Everything below works over Bluetooth, no dongle, and over a USB cable. Android asks for access when you plug the
+controller in: allow it. The controller on the cable is player 1.
 
 | | Remote Play PS5 | Remote Play PS4 | Cloud PS5 games | PS Now catalog (PS4 / PS3) |
 |---|---|---|---|---|
@@ -76,6 +77,7 @@ Everything below works over Bluetooth, no cable or dongle.
 | **Audio** | | | | |
 | Controller speaker | ✗ | ✗ | ✓ | ✗ |
 | Headphone jack | ✓ | ✓ | ✓ | ✓ |
+| Microphone (USB) | ✓ | ✓ | ✗ | ✗ |
 | **Lights** | | | | |
 | Lightbar game colours | ✓ | ✓ | ✓ | ✓ |
 | Player lights | ✓ | ✓ | ✓ | ✓ |
@@ -131,7 +133,33 @@ button always opens the stream menu.
   <img src="docs/readme/11-stream-menu.jpg" alt="Stream menu in a cloud game: close stream, trophies, saved data, controllers" width="49%">
 </p>
 
+### Now on Phones
+
+<p align="center">
+  <img src="docs/readme/phone-01-home.jpg" alt="Phone Home: your last game, widgets and recently played" width="19%">
+  <img src="docs/readme/phone-02-remote-play.jpg" alt="Phone Remote Play: your console and its games" width="19%">
+  <img src="docs/readme/phone-03-cloud.jpg" alt="Phone Cloud tab: a game ready to stream" width="19%">
+  <img src="docs/readme/phone-04-cloud-library.jpg" alt="Phone Cloud library: search, filters and genres" width="19%">
+  <img src="docs/readme/phone-05-side-menu.jpg" alt="Phone side menu: controllers and settings" width="19%">
+</p>
+<p align="center">
+  <img src="docs/readme/phone-06-home-sideways.jpg" alt="Phone sideways: Home with its widgets" width="49%">
+  <img src="docs/readme/phone-07-home-game.jpg" alt="Phone sideways: Home with a game picked" width="49%">
+</p>
+<p align="center">
+  <img src="docs/readme/phone-08-remote-play-sideways.jpg" alt="Phone sideways: Remote Play" width="49%">
+  <img src="docs/readme/phone-09-cloud-sideways.jpg" alt="Phone sideways: the Cloud tab" width="49%">
+</p>
+<p align="center">
+  <img src="docs/readme/phone-10-cloud-library-sideways.jpg" alt="Phone sideways: the Cloud library" width="32%">
+  <img src="docs/readme/phone-11-remote-play-menu.jpg" alt="Stream menu in Remote Play on a phone" width="32%">
+  <img src="docs/readme/phone-12-stream-menu.jpg" alt="Stream menu in a cloud game on a phone" width="32%">
+</p>
+
 ### Other features
+
+**Phones:** a layout made for phones, upright and sideways, with an on-screen controller. The phone's gyro stands in for
+the controller's while none is connected, and you can sign in through PS App.
 
 **Home screen music:** a game's menu theme plays while it's selected on Home, for PS5 and PS4 games. Turn it on or
 off and set its volume in Settings › Home.
@@ -201,7 +229,9 @@ spare copies the console sends, so there's no gap.
 |---|---|
 | Xiaomi 4K TV Stick Gen 2 | Amlogic |
 | Android tablet | Snapdragon |
+| Android phone | Snapdragon |
 | Two DualSense controllers | Bluetooth |
+| One DualSense controller | USB |
 
 Other Android TV devices, phones and tablets should work. If yours doesn't, [open a bug report](../../issues/new/choose).
 

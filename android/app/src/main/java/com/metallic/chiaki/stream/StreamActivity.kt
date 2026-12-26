@@ -194,6 +194,29 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 	/** False while a just-woken console is still booting; the session starts when it opens (see onCreate). */
 	private var wakeGateOpen = true
 	private val cloudPadConnectionReady = mutableStateOf(false)
+	/** Remote Play: the blades open once there's a picture behind them. A console says "connected" well before its first
+	 *  one (1.8 s with HDR): they were almost open by then, onto black. After 5 s they open anyway. */
+	private var firstPictureWait: kotlinx.coroutines.Job? = null
+	private fun revealWithFirstPicture()
+	{
+		if(cloudPadConnectionReady.value || firstPictureWait?.isActive == true) return
+		if(viewModel.connectInfo.sessionType != com.metallic.chiaki.lib.StreamSessionType.REMOTE_PLAY)
+		{
+			cloudPadConnectionReady.value = true
+			return
+		}
+		firstPictureWait = lifecycleScope.launch {
+			val t0 = SystemClock.uptimeMillis()
+			var seen = false
+			while(!seen && SystemClock.uptimeMillis() - t0 < 5000)
+			{
+				seen = (viewModel.session.session?.videoFrames() ?: 0L) > 0L
+				if(!seen) kotlinx.coroutines.delay(16)
+			}
+			Log.i("StreamStartup", "first picture ${if(seen) "${SystemClock.uptimeMillis() - t0} ms after connecting" else "not there after 5 s"}")
+			cloudPadConnectionReady.value = true
+		}
+	}
 	/** False while a woken console hasn't answered yet: the overlay holds its blue "Waking…" light bar. */
 	private val cloudPadConsoleAwake = mutableStateOf(true)
 	/** Remote Play progress for the overlay: 0 = finding / waking the console, 1 = session negotiating (Connecting). */
@@ -2827,6 +2850,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		if(state == StreamStateConnecting) cloudPadConsolePhase.intValue = 1
 		if(state != StreamStateConnected)
 		{
+			firstPictureWait?.cancel()
 			audioRouteRetryHandler.removeCallbacksAndMessages(null)
 			audioRouteRetryGeneration++
 		}
@@ -2835,7 +2859,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		{
 			StreamStateConnected ->
 			{
-				cloudPadConnectionReady.value = true
+				revealWithFirstPicture()
 				inUseRetries = 0
 				everConnected = true
 				// no 3D Audio notice at stream start: only when it's turned on (stream menu)

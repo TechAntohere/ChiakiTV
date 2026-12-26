@@ -264,7 +264,7 @@ private fun ConsoleDialog(c: DialogConsole, primary: DialogAction, secondary: Di
     val logoA by androidx.compose.animation.core.animateFloatAsState(if (logoIn) 1f else 0f, androidx.compose.animation.core.tween(300), label = "consoleLogo")
     val card = popupColour()
     Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
-        Box(Modifier.padding(horizontal = 20.dp).width(330.dp).phoneLift(22.dp, 24.dp).clip(RoundedCornerShape(22.dp)).background(card).phoneEdge(22.dp, 1.2f)) {
+        Box(Modifier.padding(horizontal = 20.dp).width(if (phone.wide) 400.dp else 330.dp).phoneLift(22.dp, 24.dp).clip(RoundedCornerShape(22.dp)).background(card).phoneEdge(22.dp, 1.2f)) {
             if (game) {
                 if (cover != null) coil.compose.AsyncImage(
                     com.metallic.chiaki.cloudpadui.data.stableImageRequest(ctx, cover, "cloud:${art?.conceptId}:hero-bg", 1920, 1080), null,
@@ -287,8 +287,14 @@ private fun ConsoleDialog(c: DialogConsole, primary: DialogAction, secondary: Di
                         null, Modifier.size(230.dp, 62.dp).graphicsLayer { alpha = logoA },
                         contentScale = androidx.compose.ui.layout.ContentScale.Fit, alignment = Alignment.BottomCenter, onSuccess = { logoIn = true })
                 } else Spacer(Modifier.height(11.dp))
-                DialogButton(primary.label, primary = true, modifier = Modifier.padding(horizontal = 11.dp).focusRequester(first), icon = primary.icon, tall = true, onClick = primary.onClick)
-                DialogButton(secondary.label, primary = false, modifier = Modifier.padding(horizontal = 11.dp), icon = secondary.icon, tall = true, onClick = secondary.onClick)
+                // (a stream is always sideways: next to each other, as in the version picker)
+                if (phone.wide) Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    DialogButton(primary.label, primary = true, modifier = Modifier.weight(1f).focusRequester(first), icon = primary.icon, tall = true, onClick = primary.onClick)
+                    DialogButton(secondary.label, primary = false, modifier = Modifier.weight(1f), icon = secondary.icon, tall = true, onClick = secondary.onClick)
+                } else {
+                    DialogButton(primary.label, primary = true, modifier = Modifier.padding(horizontal = 11.dp).focusRequester(first), icon = primary.icon, tall = true, onClick = primary.onClick)
+                    DialogButton(secondary.label, primary = false, modifier = Modifier.padding(horizontal = 11.dp), icon = secondary.icon, tall = true, onClick = secondary.onClick)
+                }
                 Spacer(Modifier.height(11.dp))
             }
         }

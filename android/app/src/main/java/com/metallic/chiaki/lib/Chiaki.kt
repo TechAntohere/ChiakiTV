@@ -201,6 +201,7 @@ private class ChiakiNative
 			@JvmStatic external fun sessionGotoBed(ptr: Long): Int
 
 		@JvmStatic external fun sessionGetMetrics(ptr: Long): SessionMetrics?
+		@JvmStatic external fun sessionGetVideoFrames(ptr: Long): Long
 		@JvmStatic external fun discoveryServiceCreate(result: CreateResult, options: DiscoveryServiceOptions, javaService: DiscoveryService)
 		@JvmStatic external fun discoveryServiceFree(ptr: Long)
 		@JvmStatic external fun discoveryServiceWakeup(ptr: Long, host: String, userCredential: Long, ps5: Boolean)
@@ -870,6 +871,9 @@ class Session(connectInfo: ConnectInfo, logFile: String?, logVerbose: Boolean)
 	 *  the already-connected control channel, so this only makes sense to call on a live session;
 	 *  the console will end the stream on its end shortly after, same as any other disconnect. */
 	fun gotoBed(): ErrorCode = ErrorCode(ChiakiNative.sessionGotoBed(nativePtr))
+
+	/** Pictures decoded so far: 0 until the first one is there. */
+	fun videoFrames(): Long = if(nativePtr == 0L) 0L else ChiakiNative.sessionGetVideoFrames(nativePtr)
 
 	fun getMetrics(): SessionMetrics? {
 		return ChiakiNative.sessionGetMetrics(nativePtr)

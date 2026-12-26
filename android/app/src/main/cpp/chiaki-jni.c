@@ -1500,6 +1500,13 @@ JNIEXPORT void JNICALL JNI_FCN(sessionSetLoginPin)(JNIEnv *env, jobject obj, jlo
 	E->ReleaseStringUTFChars(env, pin_java, pin);
 }
 
+/* Pictures the decoder has put out so far: 0 until the video can be seen. */
+JNIEXPORT jlong JNICALL JNI_FCN(sessionGetVideoFrames)(JNIEnv *env, jobject obj, jlong ptr)
+{
+	AndroidChiakiSession *session = (AndroidChiakiSession *)ptr;
+	return session ? (jlong)session->video_decoder.output_frames_total : 0;
+}
+
 JNIEXPORT jobject JNICALL JNI_FCN(sessionGetMetrics)(JNIEnv *env, jobject obj, jlong ptr)
 {
 	AndroidChiakiSession *session = (AndroidChiakiSession *)ptr;
