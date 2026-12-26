@@ -159,6 +159,7 @@ internal fun fadeSurfaceColors(
     pressedContainerColor: Color? = null,
     pressedContentColor: Color? = null
 ): ClickableSurfaceColors {
+    @Suppress("NAME_SHADOWING") val focused = focused && !PhoneUi.quiet
     if (focused) LaunchedEffect(Unit) { FocusPace.gained() }
     val spec = tween<Color>(fadeMs(focused), easing = LinearEasing)
     val container by animateColorAsState(if (focused) focusedContainerColor else containerColor, spec, label = "selectorContainer")
@@ -193,7 +194,7 @@ private fun Modifier.outsetBy(d: Dp): Modifier = layout { measurable, constraint
 
 @Composable
 private fun BoxScope.PsFocusRingIn(focused: Boolean, corner: Dp, inset: Dp, outset: Dp = 0.dp) {
-    val alpha = selectorAlpha(focused)
+    val alpha = selectorAlpha(focused && !PhoneUi.quiet)
     // only while focused or fading out, so an idle tile has no frame clock. Derived: the fade itself is read while
     // drawing and recomposes nothing.
     val live by remember(alpha) { derivedStateOf { alpha.value > 0f } }
@@ -689,6 +690,7 @@ internal fun GlideHost(modifier: Modifier = Modifier, touch: Boolean = true,
         fun ringAlpha(): Float {
             val popup = ActiveGlide.popup
             if (popup != null && popup !== g) return 0f
+            if (PhoneUi.quiet) return 0f   // a finger is being used on a phone: no selector
             // the dissolve's fade is Home's own: it runs on Home's frame clock, so a stream started while Home was still
             // fading back in froze it at 0 behind the stream, and the stream menu's ring (which read it too) never showed
             // until something brought Home's screen up again

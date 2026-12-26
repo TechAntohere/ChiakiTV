@@ -52,22 +52,30 @@ class DualSenseFeedbackFanOut(context: Context) {
     }
 
     private fun refreshPadSlots(zero: DualSenseBtStreamFeedback) {
+        // the pad on the cable is player 1: no Bluetooth pad is then
+        val wired = com.metallic.chiaki.dualsense.DualSenseUsb.holds
         engines().forEach { e ->
-            e.isSlotZero = e === zero
+            e.isSlotZero = e === zero && !wired
             // which player's pad-speaker channel this pad plays: the stream's assignment, else connection order
             val address = e.pinnedAddress?.uppercase()
             e.padSlot = when {
-                e === zero -> 0
+                e === zero && !wired -> 0
                 address == null -> 0
                 else -> slotByAddress.entries.firstOrNull { it.key.equals(address, true) }?.value
-                    ?: addresses.indexOfFirst { it.equals(address, true) }.takeIf { it >= 0 } ?: 0
+                    ?: addresses.indexOfFirst { it.equals(address, true) }.takeIf { it >= 0 }?.let { if (wired) it + 1 else it } ?: 0
             }
         }
     }
 
+    /** A wired pad became player 1's, or isn't any more. */
+    fun wiredChanged() = refreshSlotZero()
+
     private fun engines(): List<DualSenseBtStreamFeedback> = (listOf(primary) + enginesByAddress.values).distinct()
     /** DualSense engines in this stream (steady two-frame mode keys off this, not off momentary audio activity) */
     val engineCount: Int get() = if (multi) engines().size else 1
+    /** The lights on the pad at [address] in this stream ([DualSenseBtStreamFeedback.lightsNow]); null = no engine of its own. */
+    fun lightsOf(address: String?): Int? = com.metallic.chiaki.dualsense.DualSenseUsb.lightsOf(address) ?: (engineFor(address) ?: primary.takeIf { it.pinnedAddress == null || !multi })?.lightsNow
+
     private fun engineFor(address: String?): DualSenseBtStreamFeedback? =
         if (address == null) null else enginesByAddress[address.uppercase()]
 
@@ -99,6 +107,8 @@ class DualSenseFeedbackFanOut(context: Context) {
     }
 
     private fun engineForSlot(slot: Int): DualSenseBtStreamFeedback? {
+        // player 1's is the wired pad: nothing of it goes to a Bluetooth one
+        if (slot == 0 && com.metallic.chiaki.dualsense.DualSenseUsb.holds) return null
         if (!multi) return primary
         val assigned = slotByAddress.entries.firstOrNull { it.value == slot }?.key
         if (assigned != null) return engineFor(assigned)
@@ -209,13 +219,19 @@ class DualSenseFeedbackFanOut(context: Context) {
                 if (pendingBlack[pad] === token && pad !in consoleColoured) {
                     pendingBlack.remove(pad)
                     consoleColoured.add(pad)
-                    engineForSlot(pad)?.let { on(it) { it.updatePersistentLightbar(0, 0, 0, true) } }
+                    showLightbar(pad, 0, 0, 0, true)
                 }
             }, BLACK_GRACE_MS)
             return
         }
         pendingBlack.remove(pad)
         if (!black) consoleColoured.add(pad)
+        showLightbar(pad, red, green, blue, sendReport)
+    }
+
+    private fun showLightbar(pad: Int, red: Int, green: Int, blue: Int, sendReport: Boolean) {
+        // kept for a wired pad taken over later, too
+        if (pad == 0 && com.metallic.chiaki.dualsense.DualSenseUsb.lightbar(red, green, blue)) return
         engineForSlot(pad)?.let { on(it) { it.updatePersistentLightbar(red, green, blue, sendReport) } }
     }
 

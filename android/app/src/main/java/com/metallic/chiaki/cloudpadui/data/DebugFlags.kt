@@ -204,10 +204,27 @@ object DebugFlags {
     /** FULL's speaker mask for [audioFullMode], null = FULL not sent */
     val audioFullBits: Int? get() = when (audioFullMode) { 1 -> 0x03; 2 -> null; else -> 0xff }
 
+    /** Debug "Phone layout": the phone's screens on a tablet too, to try them there (phones always have them). Off by
+     *  default; Home restarts when it's switched */
+    var phoneLayout by mutableStateOf(false)
+    /** Debug "Phone menus: narrower": the side menu sideways and the stream menu 294 dp wide (the default), 304 before */
+    var narrowMenus by mutableStateOf(true)
+    /** Phones: the cloud library's flowing sparkles on the Remote Play tab too */
+    var remoteSparkles by mutableStateOf(false)
+    /** Debug "Stream menu: game colour", on a phone: the panel takes a little of the game's colour (SideTint) */
+    var streamMenuTint by mutableStateOf(false)
+    /** Debug "Stream menu: game colour on cards": its cards and buttons too */
+    var streamCardTint by mutableStateOf(false)
+
     fun init(context: Context) {
         if (prefs != null) return
         val p = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         prefs = p
+        phoneLayout = p.getBoolean("phoneLayout", phoneLayout)
+        narrowMenus = p.getBoolean("narrowMenus", narrowMenus)
+        remoteSparkles = p.getBoolean("remoteSparkles", remoteSparkles)
+        streamMenuTint = p.getBoolean("streamMenuTint", streamMenuTint)
+        streamCardTint = p.getBoolean("streamCardTint", streamCardTint)
         hapticsJoinRight = p.getBoolean("hapticsJoinRight", hapticsJoinRight)
         micButton = p.getBoolean("micButton", micButton)
         hapticsStrengthIndex = p.getInt("hapStrengthV2", hapticsStrengthIndex)
@@ -245,6 +262,11 @@ object DebugFlags {
     fun set(key: String, value: Boolean) {
         when (key) {
             "topBarClock" -> topBarClock = value
+            "phoneLayout" -> phoneLayout = value
+            "narrowMenus" -> narrowMenus = value
+            "remoteSparkles" -> remoteSparkles = value
+            "streamMenuTint" -> streamMenuTint = value
+            "streamCardTint" -> streamCardTint = value
             "hapticsJoinRight" -> hapticsJoinRight = value
             "micButton" -> micButton = value
             "frameGenOffered" -> frameGenOffered = value

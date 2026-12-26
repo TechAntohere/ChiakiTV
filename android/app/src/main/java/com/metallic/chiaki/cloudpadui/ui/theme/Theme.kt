@@ -39,6 +39,9 @@ private fun inter(weight: Int) = Font(
 
 val Inter = FontFamily(inter(400), inter(500), inter(600), inter(700))
 
+/** Between Medium and Semibold: the phone's line over its games. */
+val InterTitle = FontFamily(inter(530))
+
 /** PlayStation App design tokens (Tablet ramp), from the CloudPad mockup. */
 object Palette {
     val Page = Color(0xFF0A0B0C)
@@ -50,7 +53,10 @@ object Palette {
     val Text2 = Color(0xFFB2B2B2)
     val Muted = Color(0xFF8A8F99)
     val Link = Color(0xFF249CFF)
+    /** PS Plus yellow */
     val Plus = Color(0xFFFCC71D)
+    /** a controller on a cable or charging */
+    val Charging = Color(0xFF4D8DFF)
     val Green = Color(0xFF0DD474)   // c15
     val Red = Color(0xFFFF143F)
     val Orange = Color(0xFFD63D00)

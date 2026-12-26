@@ -74,6 +74,10 @@ object PadInput {
 
     /** The event with the Edge's right button code; the same object for everything else. */
     fun normalize(event: KeyEvent): KeyEvent {
+        // a controller or remote is being used: the phone layout shows its selector again
+        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode != KeyEvent.KEYCODE_BACK &&
+            event.keyCode != KeyEvent.KEYCODE_VOLUME_UP && event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN)
+            com.metallic.chiaki.cloudpadui.ui.PhoneUi.usedController()
         val device = event.device
         if (!isEdge(device) || device == null || event.scanCode == 0) return event
         val sony = usesSonyDriver(device)

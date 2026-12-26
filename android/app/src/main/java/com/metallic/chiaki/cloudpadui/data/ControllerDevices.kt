@@ -20,7 +20,9 @@ data class ControllerUi(
     val lb: Long,
     val descriptor: String = "",  // stable per physical controller (InputDevice.getDescriptor)
     val colorName: String? = null, // DualSense body colour from the factory serial ("White", "Grey Camouflage", ...)
-    val micMuted: Boolean? = null // its mute button's state, null = not read
+    val micMuted: Boolean? = null, // its mute button's state, null = not read
+    val wired: Boolean = false,    // on a cable (else Bluetooth)
+    val wireless: Boolean = false  // known to be on Bluetooth
 )
 
 object ControllerDevices {
@@ -52,8 +54,12 @@ object ControllerDevices {
 
     fun connected(context: Context, dualSense: DualSenseControllerStatusMonitor.State? = null): List<ControllerUi> {
         val colors = longArrayOf(0xFF1F6BFF, 0xFFFF2A4A, 0xFF20D27A, 0xFFFF5FC8, 0xFFFFFFFF)
-        return InputDevice.getDeviceIds().toList().mapNotNull { deviceId -> InputDevice.getDevice(deviceId) }
-            .filter { device -> device.isEnabled && Gamepads.isController(device) }   // TV remotes aren't players
+        // the wired pad the app holds in a stream is player 1, and no input device of Android's meanwhile
+        val held = com.metallic.chiaki.dualsense.DualSenseUsb.held
+        val wiredId = held?.deviceId ?: com.metallic.chiaki.dualsense.DualSenseUsb.wiredInputDevice(context)?.id
+        val first = if (held != null) 1 else 0
+        return listOfNotNull(held?.let { heldUi(it, dualSense) }) + InputDevice.getDeviceIds().toList().mapNotNull { deviceId -> InputDevice.getDevice(deviceId) }
+            .filter { device -> device.id != held?.deviceId && device.isEnabled && Gamepads.isController(device) }   // TV remotes aren't players
             .distinctBy { it.id }
             // Player 1 is the pad on the main profile (the one that drives the menus, InputGate), then connection
             // order. Numbering by connection order alone labelled the wrong pad "Player 1" when the other one
@@ -71,7 +77,7 @@ object ControllerDevices {
                     val reading = readings.firstOrNull { isSony(device) && descriptorMatches(device, it.address) }
                         ?: readings.singleOrNull()?.takeIf { sonyCount == 1 && isSony(device) }
                     if (reading != null) matchedAddress[device.id] = reading.address else matchedAddress.remove(device.id)
-                    Triple(index, device, reading)
+                    Triple(index + first, device, reading)
                 }.also { list ->
                     val dbg = list.joinToString { (_, d, rd) -> "${d.id}:${btAddress(d)}->${rd?.address}" } + " | readings=" + readings.map { it.address }
                     if (dbg != lastDebug) { lastDebug = dbg; android.util.Log.d("ControllerDevices", dbg) }
@@ -87,14 +93,16 @@ object ControllerDevices {
                 } else false
                 val sony = isSony(device)
                 val realBattery = reading?.batteryPercent ?: capacity
-                val realCharging = reading?.charging ?: charging
+                // on the cable it charges: some tablets never say so
+                val realCharging = reading?.charging ?: (charging || device.id == wiredId)
                 ControllerUi(
                     deviceId = device.id,
                     player = index + 1,
                     // Android reports "Wireless Controller" for every DualSense; name it properly
                     name = when {
-                        sony && device.name.contains("Edge", true) -> "DualSense Edge Wireless Controller"
-                        sony -> "DualSense Wireless Controller"
+                        // (a phone's widgets and menus have no room for all of it)
+                        sony && device.name.contains("Edge", true) -> if (com.metallic.chiaki.cloudpadui.ui.PhoneUi.active) "DualSense Edge" else "DualSense Edge Wireless Controller"
+                        sony -> if (com.metallic.chiaki.cloudpadui.ui.PhoneUi.active) "DualSense" else "DualSense Wireless Controller"
                         else -> device.name.ifBlank { "Game controller" }
                     },
                     // the id too: a generic driver can leave "Edge" out of the name
@@ -109,9 +117,30 @@ object ControllerDevices {
                     colorName = reading?.shellColorName
                         ?.split(' ')?.joinToString(" ") { w -> w.replaceFirstChar { c -> c.titlecase() } },
                     descriptor = device.descriptor.orEmpty(),
-                    micMuted = reading?.micMuted
+                    micMuted = reading?.micMuted,
+                    wired = device.id == wiredId,
+                    // Android doesn't say how a pad is connected: a pad that isn't on the cable is on Bluetooth, built-in
+                    // ones and dongles aside
+                    wireless = sony && device.id != wiredId
                 )
             }
+    }
+
+    private fun heldUi(h: com.metallic.chiaki.dualsense.DualSenseUsb.Held, dualSense: DualSenseControllerStatusMonitor.State?): ControllerUi {
+        val usb = com.metallic.chiaki.dualsense.DualSenseUsb
+        val reading = dualSense?.devices?.firstOrNull { it.address.equals(h.address, true) }
+        val phone = com.metallic.chiaki.cloudpadui.ui.PhoneUi.active
+        return ControllerUi(
+            deviceId = h.deviceId, player = 1,
+            name = (if (h.edge) "DualSense Edge" else "DualSense") + if (phone) "" else " Wireless Controller",
+            edge = h.edge, pct = usb.battery, charging = usb.charging || usb.battery == null,
+            low = usb.battery?.let { it <= 20 } == true,
+            detail = if (usb.battery == null) null else if (usb.headphonesPlugged) "Jack plugged" else "Jack unplugged",
+            leds = listOf(1, 0, 0, 0, 0),
+            lb = reading?.takeIf { it.shellColorName != null }?.let { 0xFF000000 or (it.shellColor.toLong() and 0xFFFFFF) } ?: 0xFF1F6BFF,
+            colorName = reading?.shellColorName?.split(' ')?.joinToString(" ") { w -> w.replaceFirstChar { c -> c.titlecase() } },
+            descriptor = h.descriptor, wired = true, micMuted = usb.muted
+        )
     }
 }
 
@@ -131,6 +160,7 @@ object ControllerJacks {
     }
 
     fun clear() = main.post { plugged.clear() }
+    fun forget(address: String?) { val key = address?.uppercase() ?: return; main.post { plugged.remove(key) } }
 
     /** Whether [c]'s jack has a headset in: the stream's reading of it, else Home's status reading. */
     fun isPlugged(c: ControllerUi, address: String?): Boolean =

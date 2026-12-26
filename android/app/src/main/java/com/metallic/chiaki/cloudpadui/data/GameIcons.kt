@@ -23,7 +23,8 @@ object GameIcons {
     private const val MISS_MS = 24L * 3600 * 1000
     private val titleIdPattern = Regex("([A-Z]{4}\\d{5})(?:_\\d{2})?")
     private val memory = ConcurrentHashMap<String, String>()   // title id -> url ("" = none)
-    private val gate = Semaphore(4)
+    // a phone's Cloud library shows only these: more at once, so a page of them is in sooner
+    private val gate = Semaphore(if (com.metallic.chiaki.cloudpadui.ui.PhoneUi.active) 10 else 4)
 
     /** The title id in a product id ("EP9000-PPSA08338_00-..."), an entitlement id or a bare title id. */
     fun titleIdOf(id: String?): String? = id?.let { titleIdPattern.find(it)?.groupValues?.get(1) }

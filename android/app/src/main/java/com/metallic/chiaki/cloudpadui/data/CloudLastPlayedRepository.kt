@@ -19,7 +19,15 @@ class CloudLastPlayedRepository(context: Context, private val preferences: Prefe
 
     fun cached(games: List<CloudGame>): Map<String, Long> = mapGames(games, readCache())
 
-    suspend fun refresh(games: List<CloudGame>): Map<String, Long> = withContext(Dispatchers.IO) {
+    /** PSN's times; without a connection (or PSN not answering) the saved ones. */
+    suspend fun refresh(games: List<CloudGame>): Map<String, Long> = try { fetch(games) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) {
+            android.util.Log.w("CloudLastPlayed", "PSN's list not read: ${e.javaClass.simpleName}")
+            withContext(Dispatchers.IO) { cached(games) }
+        }
+
+    private suspend fun fetch(games: List<CloudGame>): Map<String, Long> = withContext(Dispatchers.IO) {
         val epoch = Accounts.epoch
         val token = PsnTrophyTokenManager(preferences).getValidToken() ?: return@withContext cached(games)
         val times = linkedMapOf<String, Long>()

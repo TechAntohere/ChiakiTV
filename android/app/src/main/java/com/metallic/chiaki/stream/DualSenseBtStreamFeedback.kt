@@ -111,7 +111,10 @@ class DualSenseBtStreamFeedback(
         private val pluggedJacks: MutableSet<DualSenseBtStreamFeedback> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         @Volatile private var anyJackApplied = false
         /** A controller has headphones in its jack right now (an engine for it is running). */
-        val anyJackPlugged: Boolean get() = pluggedJacks.isNotEmpty()
+        val anyJackPlugged: Boolean get() = pluggedJacks.isNotEmpty() || usbJack
+        /** The jack of the pad on the cable, which has no engine here (DualSenseUsb). */
+        @Volatile private var usbJack = false
+        internal fun setUsbJack(plugged: Boolean) { usbJack = plugged; applyAnyJackRoute() }
         /** Stream: switches the main mix between the tablet and the controllers' jacks. */
         @Volatile var anyJackListener: ((Boolean) -> Unit)? = null
         /** Any pad's jack changed (its player slot, plugged): the stream screen's notification cards. */
@@ -121,7 +124,7 @@ class DualSenseBtStreamFeedback(
 
         private fun applyAnyJackRoute()
         {
-            val any = pluggedJacks.isNotEmpty()
+            val any = anyJackPlugged
             synchronized(pluggedJacks) {
                 if(any == anyJackApplied)
                     return
@@ -839,6 +842,11 @@ class DualSenseBtStreamFeedback(
         }
         return true
     }
+
+    /** The lights this engine keeps on its pad, for the pad's drawing in the menu: 0xRRGGBB and the player lights' mask over it.
+     *  Read without the writer's lock (a menu never holds the stream up; at worst a colour is one frame old). */
+    val lightsNow: Int
+        get() = (outputState.playerLedMask and 0x1F shl 24) or (outputState.lightbarRed shl 16) or (outputState.lightbarGreen shl 8) or outputState.lightbarBlue
 
     fun updatePersistentLightbar(red: Int, green: Int, blue: Int, sendReport: Boolean = true)
     {

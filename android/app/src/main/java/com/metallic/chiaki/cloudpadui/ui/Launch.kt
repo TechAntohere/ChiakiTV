@@ -1030,13 +1030,29 @@ private fun ConsoleConnectScene(target: LaunchTarget, mounted: Boolean, led: Col
     var built by remember { mutableStateOf(false) }
     LaunchedEffect(mounted) {
         if (!mounted || built) return@LaunchedEffect
+        // the symbols' pictures made off the UI thread (they were drawn in the first frame of the flight), then two frames
+        // for the logo and status that come in at the same moment
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { connectBatch }
+        repeat(2) { androidx.compose.runtime.withFrameNanos { } }
         // nanoseconds all the way: in whole milliseconds the symbols' steps came out uneven (16, 17, 17 ms...)
-        var start = 0L; var last = 0L
+        var start = 0L; var last = 0L; var began = 0L
+        var frames = 0; var late = 0; var longest = 0L
         while (true) {
             val now = androidx.compose.runtime.withFrameNanos { it }
-            if (start == 0L) { start = now; last = now; ConnectBuild.holdUntil = android.os.SystemClock.uptimeMillis() + BUILD_MS.toLong() + 150L }
+            if (start == 0L) { start = now; last = now; began = now; ConnectBuild.holdUntil = android.os.SystemClock.uptimeMillis() + BUILD_MS.toLong() + 150L }
+            else {
+                val gap = now - last
+                frames++; longest = maxOf(longest, gap); if (gap > 25_000_000L) late++
+                // a late frame: the symbols go on from where they were instead of jumping ahead to catch up
+                if (gap > 34_000_000L) { val over = gap - 17_000_000L; start += over; last += over; ConnectBuild.holdUntil += over / 1_000_000L }
+            }
             // a reveal starting mid-build tops the light up at once
-            if (build.step((now - start) / 1e6f, (now - last) / 1e6f, forceFull = prog() > 0f)) { built = true; ConnectBuild.holdUntil = 0L; break }
+            if (build.step((now - start) / 1e6f, (now - last) / 1e6f, forceFull = prog() > 0f)) {
+                built = true; ConnectBuild.holdUntil = 0L
+                val ms = (now - began) / 1e6f
+                android.util.Log.i("ConnectSwarm", "$frames frames in ${ms.toInt()} ms (${(frames * 1000f / ms.coerceAtLeast(1f)).toInt()} fps), longest gap ${longest / 1_000_000L} ms, $late late")
+                break
+            }
             last = now
             buildClock.longValue = now
         }
@@ -1321,17 +1337,19 @@ private fun LaunchUi(target: LaunchTarget, mounted: Boolean, barFrac: Float, ste
                     LaunchImage(
                         model = logo,
                         contentDescription = target.title,
-                        contentScale = ContentScale.Fit,
+                        contentScale = if (PhoneUi.active) EvenLogo else ContentScale.Fit,
                         // one box for every launch screen (cloud, queue, Remote Play quick launch): the logo is scaled
                         // to fill 460 x 150 dp, whichever edge it reaches first, and sits bottom-left. It used to be
                         // drawn at its own image size (capped), so each logo came out a different size
-                        modifier = Modifier.size(width = 460.dp, height = 150.dp),
+                        modifier = if (PhoneUi.active) Modifier.size(width = 370.dp, height = 116.dp) else Modifier.size(width = 460.dp, height = 150.dp),
                         alignment = Alignment.BottomStart
                     )
                 } else {
                     // no logo: the name in the logo's own box (460 dp wide, 2 lines at most, smaller when long) so a
                     // long name no longer runs under the character art on the right
-                    Text(target.title, fontSize = if (target.title.length > 22) 38.sp else 52.sp, lineHeight = if (target.title.length > 22) 42.sp else 56.sp,
+                    val small = PhoneUi.active
+                    Text(target.title, fontSize = if (target.title.length > 22) (if (small) 31.sp else 38.sp) else if (small) 42.sp else 52.sp,
+                        lineHeight = if (target.title.length > 22) (if (small) 35.sp else 42.sp) else if (small) 46.sp else 56.sp,
                         // a console's name semibold (extra bold read heavy for a short name); a game's title stays extra bold
                         fontWeight = if (target.mode == "con") FontWeight.W600 else FontWeight.W800, color = Color.White, maxLines = 2,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 460.dp))
@@ -1386,7 +1404,8 @@ private fun LaunchUi(target: LaunchTarget, mounted: Boolean, barFrac: Float, ste
                 // progress bar (reports its position so the cloud wipe line can start exactly here)
                 // the fill is drawn, not laid out: a fractional width moves sub-pixel (fillMaxWidth snapped the slow
                 // creep to whole pixels) and each frame is only a redraw, not a relayout
-                Box(Modifier.fillMaxWidth().height(3.dp).onGloballyPositioned { onBarPositioned(it.boundsInRoot()) }
+                // (shorter on a phone, about the logo's width; the status row over it keeps its own room for its animations)
+                Box((if (PhoneUi.active) Modifier.width(380.dp) else Modifier.fillMaxWidth()).height(3.dp).onGloballyPositioned { onBarPositioned(it.boundsInRoot()) }
                     .clip(RoundedCornerShape(50)).background(Color(0x38FFFFFF))
                     .drawBehind {
                         val w = size.width * fill.floatValue.coerceIn(0f, 1f)
@@ -1409,6 +1428,17 @@ private fun LaunchUi(target: LaunchTarget, mounted: Boolean, barFrac: Float, ste
                 else Text(target.meta, fontSize = 13.sp, color = Color(0xCCFFFFFF))
             }
         }
+    }
+}
+
+/** A phone's logos: about the same area each. Filling one box, a tall or blocky logo took up far more of the small screen
+ *  than a long thin one. */
+private val EvenLogo = object : ContentScale {
+    override fun computeScaleFactor(srcSize: Size, dstSize: Size): androidx.compose.ui.layout.ScaleFactor {
+        if (srcSize.width <= 0f || srcSize.height <= 0f) return androidx.compose.ui.layout.ScaleFactor(1f, 1f)
+        val fit = minOf(dstSize.width / srcSize.width, dstSize.height / srcSize.height)
+        val even = kotlin.math.sqrt(dstSize.width * dstSize.height * .68f / (srcSize.width * srcSize.height))
+        return minOf(fit, even).let { androidx.compose.ui.layout.ScaleFactor(it, it) }
     }
 }
 

@@ -8,8 +8,6 @@ import com.metallic.chiaki.common.*
 import com.metallic.chiaki.lib.*
 import com.pylux.stream.R
 import io.reactivex.android.schedulers.AndroidSchedulers
-import io.reactivex.disposables.CompositeDisposable
-import io.reactivex.rxkotlin.addTo
 import io.reactivex.schedulers.Schedulers
 
 /**
@@ -36,7 +34,9 @@ class PsnAutoRegistration(
 		private const val CHIAKI_KEY_SIZE = 0x10
 	}
 
-	private val disposable = CompositeDisposable()
+	/** Guards the two below. Whoever takes one out of here is the one who closes it: Cancel and the linking thread both did,
+	 *  at once, which froze the screen for seconds and then crashed the app. */
+	private val lock = Any()
 	private var session: Session? = null
 	private var holepunchSession: HolepunchSession? = null
 	@Volatile private var cancelled = false
@@ -75,7 +75,8 @@ class PsnAutoRegistration(
 				// Step 1: Initialize holepunch session
 				postStatus(context.getString(R.string.remote_play_auto_regist_initializing))
 				val hpSession = HolepunchSession(token)
-				holepunchSession = hpSession
+				synchronized(lock) { holepunchSession = hpSession }
+				if(cancelled) { cleanup(); return@Thread }
 
 				// Step 2: UPnP (non-fatal)
 				postStatus(context.getString(R.string.remote_play_auto_regist_discovering_network))
@@ -150,21 +151,22 @@ class PsnAutoRegistration(
 					autoRegist = true
 				)
 
+				// the session owns the connection from here, and frees it too if it can't be made
+				synchronized(lock) { holepunchSession = null }
+				if(cancelled) { hpSession.fini(); return@Thread }
 				val nativeSession = Session(connectInfo, LogManager(context).createNewFile().file.absolutePath, prefs.logVerbose)
-				session = nativeSession
 				nativeSession.eventCallback = { event ->
 					Log.i(TAG, "Session event: ${event.javaClass.simpleName}")
 					when(event)
 					{
-						is AutoRegistEvent ->
+						is AutoRegistEvent -> if(!cancelled)
 						{
 							Log.i(TAG, "Registration succeeded for ${event.host.serverNickname}")
 							registered = true
 							val registeredHost = RegisteredHost(event.host)
 							Preferences(context).setPsnDuid(registeredHost.serverMac.value, duid)
-							val db = getDatabase(context)
-							db.registeredHostDao().deleteByMac(registeredHost.serverMac)
-								.andThen(db.registeredHostDao().insert(registeredHost))
+							// saved to the end even if the screen closes meanwhile: the console has linked this device already
+							getDatabase(context).saveLinked(registeredHost)
 								.subscribeOn(Schedulers.io())
 								.observeOn(AndroidSchedulers.mainThread())
 								.subscribe({
@@ -174,18 +176,22 @@ class PsnAutoRegistration(
 									Log.e(TAG, "Failed to save registered host", error)
 									postError(context.getString(R.string.remote_play_auto_regist_save_failed))
 								})
-								.addTo(disposable)
 						}
 						is QuitEvent ->
 						{
 							// it ended without registering, whatever the reason says: never leave the screen waiting
-							if(event.reason.isError || (!registered && !cancelled))
+							if(!registered)
 								postError(context.getString(R.string.remote_play_auto_regist_failed_format, event.reasonString ?: event.reason.toString()))
 						}
 						else -> {}
 					}
 				}
-				nativeSession.start()
+				val kept = synchronized(lock) {
+					if(cancelled) false
+					else { session = nativeSession; nativeSession.start(); true }
+				}
+				// cancelled while it was made: told to stop first, its thread ends at once and can be joined as usual
+				if(!kept) { nativeSession.stop(); nativeSession.start(); nativeSession.dispose() }
 			}
 			catch(e: CreateError)
 			{
@@ -202,57 +208,40 @@ class PsnAutoRegistration(
 		}.start()
 	}
 
+	/** Ends it, whatever step it is at, and returns at once: closing the connection takes PSN a few seconds. While the steps
+	 *  run they are only told to stop, and their own thread closes it. Main thread; nothing is reported afterwards. */
 	fun cancel()
 	{
-		cancelled = true
-		holepunchSession?.cancel(true)
-		dispose()
+		val running = synchronized(lock) {
+			cancelled = true
+			holepunchSession?.cancel(true)
+			session.also { session = null }
+		} ?: return
+		Thread({ running.stop(); running.dispose() }, "PsnRegistClose").start()
 	}
 
-	fun dispose()
-	{
-		if(session != null)
-		{
-			session?.stop()
-			session?.dispose()
-			session = null
-			holepunchSession = null
-		}
-		else
-		{
-			holepunchSession?.fini()
-			holepunchSession = null
-		}
-		disposable.dispose()
-	}
-
+	/** The linking thread's: closes the connection, unless a session has it by now. */
 	private fun cleanup()
 	{
-		if(session == null)
-		{
-			holepunchSession?.fini()
-			holepunchSession = null
-		}
+		val connection = synchronized(lock) { holepunchSession.also { holepunchSession = null } }
+		connection?.fini()
 	}
 
-	private fun postStatus(msg: String)
+	/** On the main thread, unless it was cancelled meanwhile: a late message landed on the next console's linking. */
+	private fun post(report: () -> Unit)
 	{
-		android.os.Handler(android.os.Looper.getMainLooper()).post { onStatus(msg) }
+		android.os.Handler(android.os.Looper.getMainLooper()).post { if(!cancelled) report() }
 	}
 
-	private fun postSuccess(nickname: String)
-	{
-		android.os.Handler(android.os.Looper.getMainLooper()).post { onSuccess(nickname) }
-	}
+	private fun postStatus(msg: String) = post { onStatus(msg) }
+
+	private fun postSuccess(nickname: String) = post { onSuccess(nickname) }
 
 	/** The step's message plus the real reason: read before cleanup(), which frees the session holding it. */
 	private fun failure(message: Int, session: HolepunchSession, error: ErrorCode): String =
 		"${context.getString(message)} (${session.lastError.ifBlank { error.toString() }})"
 
-	private fun postError(msg: String)
-	{
-		android.os.Handler(android.os.Looper.getMainLooper()).post { onError(msg) }
-	}
+	private fun postError(msg: String) = post { onError(msg) }
 
 	private fun hexStringToBytes(hex: String): ByteArray
 	{

@@ -211,6 +211,8 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 	private val cloudLaunchAllocating: Boolean
 		get() = pendingCloudGame != null && !pendingCloudAllocated.value
 	private var defaultTouchControlsFragment: DefaultTouchControlsFragment? = null
+	/** a phone's on-screen controller */
+	private var phoneControls: com.metallic.chiaki.touchcontrols.PhoneTouchControlsFragment? = null
 	private lateinit var trophyUnlockPopupPresenter: TrophyUnlockPopupPresenter
 
 	/** Only created for cloud sessions (Catalog/Library), which are the only ones with a known
@@ -341,6 +343,8 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 	private lateinit var inputManager: InputManager
 	private fun isDualSense(deviceId: Int) =
 		InputDevice.getDevice(deviceId)?.let { it.vendorId == 0x054c && (it.productId == 0x0ce6 || it.productId == 0x0df2) } == true
+	/** A wired DualSense was taken over, or came out of the stream: the console's audio route goes with it. */
+	private val wiredPadListener: () -> Unit = { if(!isFinishing && !isDestroyed) sendAudioRoute() }
 	private val multiplayerDeviceListener = object: InputManager.InputDeviceListener
 	{
 		override fun onInputDeviceAdded(deviceId: Int)
@@ -456,6 +460,8 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		com.metallic.chiaki.cloudpadui.data.VoiceOnPad.init(this)
 		com.metallic.chiaki.cloudpadui.data.AudioDevices.headphoneListeners.add(btHeadphonesListener)
 		com.metallic.chiaki.cloudpadui.data.DebugFlags.init(this)
+		com.metallic.chiaki.cloudpadui.ui.PhoneUi.init(this)
+		com.metallic.chiaki.cloudpadui.ui.PhoneUi.homeFront = false
 
 		// CloudPad Home draws its waiting scene edge-to-edge.  The same scene is
 		// recreated here while the native stream connects; using AppCompat's
@@ -486,6 +492,8 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		// for the exact stream rate (60 Hz) instead of letting a 120 Hz panel show it on alternate refreshes.
 		// A cloud launch still allocating does it once the server is ready: the TV re-syncs HDMI (a short black
 		// screen) when the mode changes, which must not blank the launch scene right as Play is pressed
+		// a phone / tablet: not before the connecting scene is over (see sceneKeepsRate)
+		sceneKeepsRate = !isTv() && intent.getBooleanExtra(EXTRA_CLOUDPAD_WAIT_OVERLAY, false) && !intent.hasExtra(EXTRA_CLOUDPAD_HANDOFF_IMAGE)
 		if(pendingCloudGame == null)
 			matchStreamDisplayRate(connectInfo)
 		// a cloud launch still allocating: no mode change yet, but this window keeps the mode Home holds (60.000 Hz on a
@@ -517,6 +525,8 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		startupMark("view model + session object")
 		com.metallic.chiaki.cloudpadui.data.MicPermission.onSwitch = micSwitchListener
 		viewModel.input.observe(this)
+		com.metallic.chiaki.dualsense.DualSenseUsb.input = viewModel.input
+		com.metallic.chiaki.dualsense.DualSenseUsb.listeners += wiredPadListener
 		startupMark("input observers")
 
 		// --- DualSense wireless feedback -------------------------------
@@ -574,6 +584,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		binding.surfaceView.onFirstVideoFrame = { releaseCloudPadHandoffSnapshot() }
 		startupMark("layout inflated")
 		installCloudPadConnectionOverlay()
+		if(cloudPadWaitOverlay == null) sceneRateDone()
 		installMultiplayerOverlay()
 		installNoticeOverlay()
 		startupMark("overlays installed")
@@ -628,7 +639,11 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 				binding.surfaceView.setSharpening(p.casSharpeningEnabled, p.casSharpeningLevel)
 				binding.surfaceView.setFsr(fsrActive(), p.fsrUpscalingEnabled, p.fsrSharpening)
 			},
-			onShownChanged = { shown -> setCloudSystemState(overlaid = shown, background = false) }
+			onShownChanged = { shown ->
+				setCloudSystemState(overlaid = shown, background = false)
+				// switched in the menu's own Settings pages: shown or hidden as it closes
+				if(!shown && com.metallic.chiaki.cloudpadui.ui.PhoneUi.active) viewModel.setOnScreenControlsEnabled(viewModel.preferences.onScreenControlsEnabled)
+			}
 		)
 		loadStreamMenuArt()
 
@@ -1067,7 +1082,8 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		val fm = supportFragmentManager
 		val tx = fm.beginTransaction()
 		if(fm.findFragmentById(com.pylux.stream.R.id.controlsFragment) == null)
-			tx.add(com.pylux.stream.R.id.controlsFragment, DefaultTouchControlsFragment())
+			tx.add(com.pylux.stream.R.id.controlsFragment,
+				if(com.metallic.chiaki.cloudpadui.ui.PhoneUi.active) com.metallic.chiaki.touchcontrols.PhoneTouchControlsFragment() else DefaultTouchControlsFragment())
 		if(fm.findFragmentById(com.pylux.stream.R.id.touchpadOnlyFragment) == null)
 			tx.add(com.pylux.stream.R.id.touchpadOnlyFragment, TouchpadOnlyFragment())
 		if(!tx.isEmpty)
@@ -1081,6 +1097,11 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		if(fragment is TouchControlsFragment)
 		{
 			if(fragment is DefaultTouchControlsFragment) defaultTouchControlsFragment = fragment
+			if(fragment is com.metallic.chiaki.touchcontrols.PhoneTouchControlsFragment)
+			{
+				phoneControls = fragment
+				fragment.onPs = ::onScreenPsButton
+			}
 			if (isTv()) {
 				// Force controls hidden on TV by giving the fragment a LiveData that always emits false
 				fragment.onScreenControlsEnabled = androidx.lifecycle.MutableLiveData(false)
@@ -1098,6 +1119,8 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 	override fun onResume() {
 		super.onResume()
 		activityStopped = false
+		com.metallic.chiaki.cloudpadui.ui.PhoneUi.homeFront = false
+		if(com.metallic.chiaki.cloudpadui.ui.PhoneUi.active) heldListener.enable()
 		acquireLowLatencyWifi()
 		// controllers connecting / low battery during the stream (the jack comes from the stream's own poller)
 		com.metallic.chiaki.cloudpadui.data.ControllerEventWatcher.start(this, jackFromStatusMonitor = false)
@@ -1128,6 +1151,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 	override fun onPause()
 	{
 		super.onPause()
+		if(com.metallic.chiaki.cloudpadui.ui.PhoneUi.active) heldListener.disable()
 		releaseLowLatencyWifi()
 		com.metallic.chiaki.cloudpadui.data.ControllerEventWatcher.stop(this)
 		Log.i("StreamActivity", "onPause: pip=$isInPictureInPictureMode finishing=$isFinishing")
@@ -1245,6 +1269,8 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		viewModel.session.playerIndexCallback = null
 		viewModel.session.hapticIntensityCallback = null
 		viewModel.session.triggerIntensityCallback = null
+		if(com.metallic.chiaki.dualsense.DualSenseUsb.input === viewModel.input) com.metallic.chiaki.dualsense.DualSenseUsb.input = null
+		com.metallic.chiaki.dualsense.DualSenseUsb.listeners -= wiredPadListener
 		DualSenseBtStreamFeedback.anyJackListener = null
 		DualSenseStreamAudioRouter.setMainMixMirror(false)
 		// the stream's jack readings: Home reads the controllers' own status again
@@ -1323,13 +1349,16 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 
 			streamSidebar.dismissNow()
 			com.metallic.chiaki.cloudpadui.ui.StreamMenuTip.hide()
-			viewModel.setOnScreenControlsEnabled(false)
+			// a phone's controls are only hidden: turned off here they stayed off if the small window was closed
+			phoneControls?.suspended = true
+			if(phoneControls == null) viewModel.setOnScreenControlsEnabled(false)
 			viewModel.setTouchpadOnlyEnabled(false)
 			binding.progressBar.isGone = true
 		}
 		else
 		{
 			viewModel.session.skipNativeSurfaceCleanup = false
+			phoneControls?.suspended = false
 
 			if (activityStopped)
 			{
@@ -1425,6 +1454,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 	/** Player 1's DualSense (its Bluetooth address): the pad in controller slot 0, else the first connected one. */
 	private fun playerOneAddress(): String?
 	{
+		com.metallic.chiaki.dualsense.DualSenseUsb.address?.let { return it }
 		val slotZero = multiplayerDeviceSlots.entries.firstOrNull { it.value == 0 }?.key?.let { InputDevice.getDevice(it) }
 		return slotZero?.let { DualSenseAddresses.of(this, it) } ?: DualSenseAddresses.connected(this).firstOrNull()
 	}
@@ -1495,7 +1525,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 
 	/** No DualSense: no pad speaker to play to. The headphones route then (as with the speaker switched off), so the
 	 *  console doesn't send pad-speaker audio into nothing; one connecting switches it back, like a jack unplugged. */
-	private fun dualSenseConnected(): Boolean = InputDevice.getDeviceIds().any { id ->
+	private fun dualSenseConnected(): Boolean = com.metallic.chiaki.dualsense.DualSenseUsb.holds || InputDevice.getDeviceIds().any { id ->
 		InputDevice.getDevice(id)?.let { d -> d.vendorId == 0x054c && (d.productId == 0x0ce6 || d.productId == 0x0df2) } == true
 	}
 
@@ -1660,7 +1690,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 			isFocusableInTouchMode = false
 			setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
 			setContent {
-				CloudPadTheme { com.metallic.chiaki.cloudpadui.ui.DesignScale(selectorTouch = false) {
+				CloudPadTheme { com.metallic.chiaki.cloudpadui.ui.DesignScale(selectorTouch = false, watchesTouch = false) {
 					androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
 						com.metallic.chiaki.cloudpadui.ui.NoticeHost(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.TopEnd))
 						com.metallic.chiaki.cloudpadui.ui.StreamMenuTipCard(
@@ -1685,7 +1715,8 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 						// the session is muted already; the side menu's switch slides off with it
 						viewModel.session.setMicrophoneEnabled(false)
 						com.metallic.chiaki.cloudpadui.data.MicPermission.followButton(viewModel.preferences, false)
-						com.metallic.chiaki.cloudpadui.data.Notices.info("Microphone muted",
+						// (while connecting it's how the controller already was, and nobody can hear you yet: no notice over that screen)
+						if(!connectScreenUp) com.metallic.chiaki.cloudpadui.data.Notices.info("Microphone muted",
 							"Press the mute button to unmute", R.drawable.ic_microphone_off)
 					}
 					else unmuteFromPad()
@@ -1718,7 +1749,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		binding.root.postDelayed({
 			if(menuTipOffered || isFinishing || isDestroyed || isInPictureInPictureMode || streamSidebar.isShowing ||
 				viewModel.session.state.value != StreamStateConnected) return@postDelayed
-			val pad = InputDevice.getDeviceIds().any { com.metallic.chiaki.cloudpadui.data.Gamepads.isController(InputDevice.getDevice(it)) }
+			val pad = com.metallic.chiaki.dualsense.DualSenseUsb.holds || InputDevice.getDeviceIds().any { com.metallic.chiaki.cloudpadui.data.Gamepads.isController(InputDevice.getDevice(it)) }
 			// "PS button while streaming" is for Remote Play; on cloud the PS button always opens the menu
 			val remotePlay = type == com.metallic.chiaki.lib.StreamSessionType.REMOTE_PLAY
 			menuTipOffered = true
@@ -1727,6 +1758,8 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 				pad && remotePlay && viewModel.preferences.psButtonConsoleMode -> com.metallic.chiaki.cloudpadui.ui.StreamMenuTip.How.PS_TWICE
 				pad -> com.metallic.chiaki.cloudpadui.ui.StreamMenuTip.How.PS
 				com.metallic.chiaki.cloudpadui.data.Device.isTv(this) -> com.metallic.chiaki.cloudpadui.ui.StreamMenuTip.How.REMOTE
+				com.metallic.chiaki.cloudpadui.ui.PhoneUi.active && viewModel.preferences.onScreenControlsEnabled && !(remotePlay && viewModel.preferences.psButtonConsoleMode) ->
+					com.metallic.chiaki.cloudpadui.ui.StreamMenuTip.How.ON_SCREEN
 				else -> com.metallic.chiaki.cloudpadui.ui.StreamMenuTip.How.TOUCH
 			}, hint = if(pad && remotePlay) "Change it in Settings, Controls, PS button while streaming" else null)
 		}, 1500)
@@ -1865,7 +1898,10 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 			secondary = com.metallic.chiaki.cloudpadui.ui.DialogAction(getString(R.string.action_console_sleep)) {
 				viewModel.session.requestConsoleSleep()
 				closeWithDissolve()
-			})
+			},
+			console = com.metallic.chiaki.cloudpadui.ui.DialogConsole(
+				name = intent.getStringExtra(EXTRA_CLOUDPAD_CONSOLE_NAME) ?: "PlayStation",
+				kind = if(viewModel.connectInfo.ps5) "ps5" else "ps4"))
 	}
 
 	/** [closeWithDissolve] has started: it closes the screen, nothing else should. */
@@ -1881,6 +1917,56 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		// not on screen (background, picture in picture): nobody sees it, and it would play the next time Home opens
 		if(activityStopped || isInPictureInPictureMode) { finish(); return }
 		closingWithDissolve = true
+		if(com.metallic.chiaki.cloudpadui.ui.PhoneUi.active)
+		{
+			if(homeWillBeUpright()) { fadeToUprightHome(); return }
+			// the on-screen controller fades out before the picture breaks up
+			val wait = phoneControls?.fadeAway() ?: 0L
+			if(wait > 0L) { window.decorView.postDelayed({ if(activityStopped || isFinishing) finish() else dissolveIntoHome() }, wait); return }
+		}
+		dissolveIntoHome()
+	}
+
+	/** How the phone is held, from its sensor: this screen is always sideways, so it can't tell by itself. */
+	private var heldUpright = false
+	private val heldListener by lazy {
+		object : android.view.OrientationEventListener(this)
+		{
+			override fun onOrientationChanged(degrees: Int)
+			{
+				if(degrees == ORIENTATION_UNKNOWN) return
+				if(degrees <= 30 || degrees >= 330) heldUpright = true
+				else if(degrees in 60..120 || degrees in 240..300) heldUpright = false
+			}
+		}
+	}
+
+	/** Home turns with the phone, or stays as the phone is locked. */
+	private fun homeWillBeUpright(): Boolean
+	{
+		val locked = android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.ACCELEROMETER_ROTATION, 0) == 0
+		if(!locked) return heldUpright
+		val rotation = android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.USER_ROTATION, 0)
+		return rotation == android.view.Surface.ROTATION_0 || rotation == android.view.Surface.ROTATION_180
+	}
+
+	/** A phone going back to an upright Home: the picture fades to black here, the phone turns while everything is black, and
+	 *  Home rises out of it (it used to cut to black, turn, and fade while its lists were still reloading). */
+	private fun fadeToUprightHome()
+	{
+		val black = View(this).apply { setBackgroundColor(android.graphics.Color.BLACK); alpha = 0f; elevation = 1000f }
+		(window.decorView as android.view.ViewGroup).addView(black, android.view.ViewGroup.LayoutParams(
+			android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
+		black.animate().alpha(1f).setDuration(260).setInterpolator(android.view.animation.PathInterpolator(.4f, 0f, .2f, 1f)).withEndAction {
+			if(isFinishing) return@withEndAction
+			if(!activityStopped) com.metallic.chiaki.cloudpadui.ui.CloseDissolve.postUpright()
+			finish()
+			@Suppress("DEPRECATION") overridePendingTransition(0, 0)
+		}
+	}
+
+	private fun dissolveIntoHome()
+	{
 		val view: android.view.SurfaceView = directSurface ?: binding.surfaceView
 		var done = false
 		var posted = false
@@ -2169,7 +2255,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		val isPs4 = platform.contains("PS4", ignoreCase = true)
 		val gameActions = listOfNotNull(
 			com.metallic.chiaki.cloudpadui.data.SItem("Saved data", "go",
-				sub = "Upload, download or delete this game's saves").apply {
+				sub = if(com.metallic.chiaki.cloudpadui.ui.PhoneUi.active) "Upload, download or delete" else "Upload, download or delete this game's saves").apply {
 				icon = R.drawable.ic_menu_saved_data
 				action = {
 					streamSidebar.dismissNow()
@@ -2182,6 +2268,22 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 			com.metallic.chiaki.cloudpadui.data.NowPlaying.refresh(this)
 		return com.metallic.chiaki.cloudpadui.ui.StreamMenu(
 			gameActions = gameActions,
+			touchControls = if(!com.metallic.chiaki.cloudpadui.ui.PhoneUi.active) emptyList() else listOf(com.metallic.chiaki.cloudpadui.data.SItem("On-screen controls", "tg",
+				initial = if(prefs.onScreenControlsEnabled) 1 else 0, sub = "Hidden while a controller is connected").apply {
+				onChanged = { v ->
+					viewModel.setOnScreenControlsEnabled(v == 1)
+					com.metallic.chiaki.cloudpadui.data.Settings.item("ctl", 3).v = v
+				}
+			},
+			com.metallic.chiaki.cloudpadui.data.Settings.item("ctl", 8),
+			com.metallic.chiaki.cloudpadui.data.SItem("Phone gyro", "tg",
+				initial = if(prefs.motionEnabled) 1 else 0, sub = "While no controller is connected").apply {
+				onChanged = { v ->
+					prefs.motionEnabled = v == 1
+					viewModel.input.setMotionEnabled(v == 1)
+					com.metallic.chiaki.cloudpadui.data.Settings.item("ctl", 2).v = v
+				}
+			}),
 			cloudPlatform = platform.takeIf { type != com.metallic.chiaki.lib.StreamSessionType.REMOTE_PLAY },
 			trophies = streamTrophiesForMenu(),
 			// the PS4 catalog's "(PlayStation Plus) Ghost of Tsushima DIRECTOR'S CUT" is too long for the card: just the game
@@ -2287,6 +2389,9 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 		multiplayerSlotNames.remove(slot)
 	}
 
+	/** The connection screen is over the stream (or Home's picture that hands over to it). */
+	private val connectScreenUp get() = cloudPadWaitOverlay != null || cloudPadHandoffSnapshot != null
+
 	/** The launch screen. [reconnecting]: again for a reconnect / restart after the first one went away (the console is
 	 *  already on, no Home hand-off); nothing if one is still up. */
 	private fun installCloudPadConnectionOverlay(reconnecting: Boolean = false)
@@ -2369,7 +2474,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 			setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
 			setContent {
 				// same 1280-dp design canvas as Home: without it the scene re-appeared bigger at the hand-off (TV)
-				CloudPadTheme { com.metallic.chiaki.cloudpadui.ui.DesignScale(selectorTouch = false) {
+				CloudPadTheme { com.metallic.chiaki.cloudpadui.ui.DesignScale(selectorTouch = false, phone = false) {
 					LaunchOverlay(
 						target = target,
 						resumeAtEnd = cloud && !freshCloudLaunch,
@@ -2380,6 +2485,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 						onReady = {
 							cloudPadWaitOverlay?.let { binding.mainStreamLayout.removeView(it) }
 							cloudPadWaitOverlay = null
+							sceneRateDone()
 							// the game is visible: the console's latest lightbar colour (held while waiting) goes on
 							if(this@StreamActivity::controllerFeedbackManager.isInitialized)
 								controllerFeedbackManager.holdLightbar(false)
@@ -2535,10 +2641,22 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 	private fun directRateFor(info: ConnectInfo): Float =
 		if(info.lowLatency) 0f else info.videoProfile.maxFPS.takeIf { it > 0 }?.toFloat() ?: 60f
 
+	/** A phone / tablet while the connecting scene is up: the screen stays at Home's rate (120 Hz). An HDR stream asked for
+	 *  60 Hz as the screen opened, right as the scene's symbols flew in: they ran at half the rate of everything before them. */
+	private var sceneKeepsRate = false
+	private fun sceneRateDone()
+	{
+		if(!sceneKeepsRate) return
+		sceneKeepsRate = false
+		if(isFinishing || isDestroyed) return
+		matchStreamDisplayRate(viewModel.connectInfo)
+		voteDirectRate()
+	}
+
 	private var directVideoRate = 0f
 	private fun voteDirectRate()
 	{
-		if(Build.VERSION.SDK_INT < 30) return
+		if(Build.VERSION.SDK_INT < 30 || sceneKeepsRate) return
 		val surface = directSurface?.holder?.surface?.takeIf { it.isValid } ?: return
 		runCatching { surface.setFrameRate(directVideoRate, android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE) }
 	}
@@ -2567,11 +2685,26 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 	/** [matchDisplayRefreshRate] for a stream's video (60 fps; exact 60 Hz for tablet HDR). */
 	private fun matchStreamDisplayRate(info: ConnectInfo)
 	{
+		if(sceneKeepsRate) { keepFastestDisplayRate(); return }
 		// frame generation shows twice the stream's frames: a mode at least that fast, else as usual
 		if(frameGenActive(info) && requestFrameGenDisplayMode(frameGenDisplayRate(info))) return
 		matchDisplayRefreshRate(info.videoProfile.maxFPS,
 			preferExact = !isTv() && info.videoProfile.codec == com.metallic.chiaki.lib.Codec.CODEC_H265_HDR,
 			fastest = !isTv() && info.lowLatency)
+	}
+
+	/** The screen's highest rate at this resolution, as Home asks for it. */
+	private fun keepFastestDisplayRate()
+	{
+		runCatching {
+			@Suppress("DEPRECATION")
+			val display = (if(Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay) ?: return
+			val current = display.mode
+			val best = display.supportedModes
+				.filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+				.maxByOrNull { it.refreshRate } ?: return
+			window.attributes = window.attributes.also { it.preferredDisplayModeId = best.modeId }
+		}
 	}
 
 	/** The slowest mode at this resolution with at least [rate] refreshes a second. False: the screen has none. */
@@ -2656,7 +2789,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 			if(viewModel.session.padMicMuted) return@launch
 			com.metallic.chiaki.cloudpadui.data.MicPermission.followButton(viewModel.preferences, true)
 			viewModel.session.setMicrophoneEnabled(true)
-			com.metallic.chiaki.cloudpadui.data.Notices.info("Microphone on", "The console can hear you", R.drawable.ic_microphone)
+			if(!connectScreenUp) com.metallic.chiaki.cloudpadui.data.Notices.info("Microphone on", "The console can hear you", R.drawable.ic_microphone)
 		}
 	}
 
@@ -2917,6 +3050,15 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 	private val psSendTap = Runnable { psTapPending = false; viewModel.input.pressPsButton() }
 	private val psStartHold = Runnable { psHeldToConsole = true; viewModel.input.setPsButton(true) }
 
+	/** The on-screen controller's PS button does what a real one does: the stream menu, or the console by the setting. */
+	private fun onScreenPsButton(pressed: Boolean)
+	{
+		if(viewModel.preferences.psButtonConsoleMode &&
+			viewModel.connectInfo.sessionType == com.metallic.chiaki.lib.StreamSessionType.REMOTE_PLAY)
+			handlePsButtonConsoleMode(KeyEvent(if(pressed) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_MODE))
+		else if(!pressed) streamSidebar.toggle()
+	}
+
 	private fun handlePsButtonConsoleMode(event: KeyEvent)
 	{
 		// how long a released tap waits for a second one before going to the console: 300 ms, then 180 ms, were still
@@ -3152,6 +3294,7 @@ class StreamActivity : AppCompatActivity(), View.OnSystemUiVisibilityChangeListe
 
 		val usedSlots = multiplayerDeviceSlots.values.toMutableSet().apply {
 			if(isSidebarPlayerTwoEnabled) add(1)
+			if(com.metallic.chiaki.dualsense.DualSenseUsb.holds) add(0)   // the wired pad is player 1
 		}
 		// Who owns this controller (new UI "Who's playing?"). The main account plays in slot 0; any other saved
 		// account joins the next free slot with ITS OWN account id (0x0068). A controller with another account

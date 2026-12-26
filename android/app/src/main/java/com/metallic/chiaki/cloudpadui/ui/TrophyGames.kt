@@ -159,9 +159,9 @@ object TrophyGames {
             setWindowAnimations(com.pylux.stream.R.style.PopupFade)
             WindowCompat.setDecorFitsSystemWindows(this, false)
             WindowInsetsControllerCompat(this, decorView).apply {
-                hide(WindowInsetsCompat.Type.systemBars())
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
+            PhoneUi.bars(this)
         }
         d.setCancelable(true)
         BlurBackdrop.capture(activity)
@@ -215,9 +215,10 @@ private fun TrophyGamesScreen(activity: Activity, prefs: Preferences) {
     Box(Modifier.fillMaxSize()) {
         RoomBackdrop()
         // no bottom padding: the list runs under the bottom fade to the screen's edge (see TrophyListScreen)
-        Column(Modifier.fillMaxSize().riseIn().padding(start = 56.dp, end = 56.dp, top = 36.dp)) {
+        Column(Modifier.fillMaxSize().riseIn().then(trophyPad())) {
+            if (LocalPhone.current != null) PhoneTrophyHeader(summary)
             // header: "Trophies", then the level, the total and each tier
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            else Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Trophies", fontSize = 30.sp, fontWeight = FontWeight.W400, color = Palette.Text, modifier = Modifier.weight(1f))
                 if (summary != null) {
                     LevelBadge(38.dp)
@@ -238,7 +239,7 @@ private fun TrophyGamesScreen(activity: Activity, prefs: Preferences) {
                     }
                 }
             }
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(byPhone(22.dp, 14.dp)))
             val list = titles
             when {
                 failed -> Text("Couldn't load your trophies", fontSize = 16.sp, color = Palette.Text2)
@@ -288,6 +289,29 @@ internal fun PlatformTag(platforms: String) {
     }
 }
 
+/** A trophy screen's margins. */
+@Composable
+internal fun trophyPad(): Modifier {
+    val p = LocalPhone.current ?: return Modifier.padding(start = 56.dp, end = 56.dp, top = 36.dp)
+    return if (p.wide) Modifier.padding(start = 50.dp + maxOf(0.dp, p.left - 42.dp), end = 50.dp + maxOf(0.dp, p.right - 42.dp), top = p.pageTop - 5.dp)
+        else Modifier.padding(start = 16.dp, end = 16.dp, top = p.pageTop)
+}
+
+/** On a phone: back and "Trophies", the level, then the total and each tier in a line. */
+@Composable
+private fun PhoneTrophyHeader(s: com.metallic.chiaki.trophy.model.TrophyAccountSummary?) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        PhoneBack()
+        Text("Trophies", Modifier.weight(1f), style = phoneText(20f, 26f, 500))
+        if (s != null) { LevelBadge(28.dp); Text("${s.level}", Modifier.offset(x = (-6).dp), style = phoneText(19f, 25f, 500)) }
+    }
+    if (s != null) Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 14.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("${s.earnedTrophies.total} total", style = phoneText(14f, 19f, 400, Palette.Text2))
+        tiers.forEach { type -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            TierCup(type, 22.dp); Text("${s.earnedTrophies.of(type)}", style = phoneText(14f, 19f, 500)) } }
+    }
+}
+
 /** The level's badge: a blue hexagon with the trophy in it. */
 @Composable
 internal fun LevelBadge(size: Dp) {
@@ -321,6 +345,25 @@ private fun TrophyGameRow(g: TrophyTitleSummary, modifier: Modifier, onClick: ()
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f),
             border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(0.dp, Color.Transparent)))
         ) {
+            if (LocalPhone.current != null) Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(58.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF26282C)), contentAlignment = Alignment.Center) {
+                    AsyncImage(icon, g.trophyTitleName, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(com.metallic.chiaki.trophy.TrophyMatcher.displayTitle(g.trophyTitleName), style = phoneText(14.5f, 20f, 500), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PlatformTag(g.trophyTitlePlatform)
+                        tiers.forEach { type -> if (type != TrophyType.PLATINUM || g.earnedTrophies.platinum > 0) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            TierCup(type, 15.dp); if (type != TrophyType.PLATINUM) Text("${g.earnedTrophies.of(type)}", style = phoneText(12f, 16f, 400, Palette.Text2)) } }
+                    }
+                }
+                Column(Modifier.width(48.dp), horizontalAlignment = Alignment.End) {
+                    Text("${g.progressPercent}%", style = phoneText(16f, 21f, 500))
+                    Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x33FFFFFF))) {
+                        Box(Modifier.fillMaxWidth((g.progressPercent / 100f).coerceIn(0f, 1f)).fillMaxHeight().background(Palette.Text))
+                    }
+                }
+            } else
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 // PS4 icons are wide, PS5 ones square: both fit a square tile

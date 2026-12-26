@@ -130,6 +130,7 @@ class StreamSidebarHost(
 		// they know how it opens now
 		activity.closeMenuTip()
 		Settings.bind(preferences)
+		Settings.bindPopups(activity)
 		// remap page edits apply to the running session straight away
 		com.metallic.chiaki.cloudpadui.ui.RemapHooks.onMappingChanged = { activity.reloadInputMapping() }
 		// the controller card's volume sliders: apply to the running controllers too, not only the preference
@@ -166,6 +167,7 @@ class StreamSidebarHost(
 			override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean
 			{
 				val sent = com.metallic.chiaki.cloudpadui.data.PadInput.normalize(event)
+				com.metallic.chiaki.cloudpadui.ui.PhoneUi.leaveTouchMode(window, sent)
 				// ✕ the menu didn't take goes on as OK (ConfirmKey: the Mi TV has no system fallback for it)
 				val claimed = com.metallic.chiaki.cloudpadui.data.ConfirmKey.dispatch(sent) { super.dispatchKeyEvent(it) }
 				com.metallic.chiaki.cloudpadui.data.PadInput.logKey("stream menu", event, sent, claimed)
@@ -182,7 +184,7 @@ class StreamSidebarHost(
 		navigator = com.metallic.chiaki.cloudpadui.data.PadNavigator { key -> d.dispatchKeyEvent(key) }
 		com.metallic.chiaki.cloudpadui.ui.SystemBlur.init(activity)
 		// Debug "Live blur (system)": the menu's window is only the panel, so only it is blurred
-		val panelOnly = com.metallic.chiaki.cloudpadui.ui.SystemBlur.active
+		val panelOnly = com.metallic.chiaki.cloudpadui.ui.SystemBlur.active && !com.metallic.chiaki.cloudpadui.ui.PhoneUi.active
 		val screenW = activity.window.decorView.width.takeIf { it > 0 } ?: activity.resources.displayMetrics.widthPixels
 		val view = ComposeView(activity).apply {
 			setContent {

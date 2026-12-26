@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.foundation.lazy.list.TvLazyRow
 import androidx.compose.runtime.key
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.relocation.bringIntoViewResponder
 import androidx.tv.material3.Border
@@ -76,7 +78,12 @@ import com.metallic.chiaki.trophy.TrophyService
 import com.metallic.chiaki.trophy.model.TrophyAccountSummary
 import com.metallic.chiaki.cloudplay.api.HttpClient
 import android.util.Log
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.horizontalScroll
@@ -468,37 +475,7 @@ internal fun HomeTabSection(
 ) {
     // back on screen (a session just ended): reload at once, and again 90 s later, since PSN takes a little while to
     // record the session's play time and sync its trophies
-    val returns = HomeWidgetData.returns
-    // the saved widgets at once (before PSN answers), and a cloud session the widget is still counting itself
-    val widgetCtx = LocalContext.current
-    remember { HomeWidgetData.restore(widgetCtx); com.metallic.chiaki.cloudpadui.data.PlayBaseline.load(widgetCtx.applicationContext) }
-    LaunchedEffect(returns) {
-        // after the tab's own cross-fade (400 ms): data landing mid-switch rebuilt the widgets during the animation
-        kotlinx.coroutines.delay(450L)
-        // and after a closing stream's dissolve: the widgets' data landing mid-animation stuttered it
-        CloseDissolve.awaitIdle()
-        // a forced reload once per return to the app (a session ended: play time and trophies changed), not on every
-        // switch to this tab: this effect restarts each time Home is shown, and it used to refetch everything each time
-        val fresh = returns > HomeWidgetData.handledReturns
-        HomeWidgetData.handledReturns = returns
-        HomeWidgetData.refresh(prefs, force = fresh)
-        if (fresh) {
-            kotlinx.coroutines.delay(90_000L)
-            HomeWidgetData.refresh(prefs, force = true)
-            // PSN still hasn't recorded the cloud session the widget is counting: every 2 minutes, for up to 10 more
-            var tries = 0
-            while (com.metallic.chiaki.cloudpadui.data.PlayBaseline.pending && tries < 5) {
-                kotlinx.coroutines.delay(120_000L)
-                HomeWidgetData.refresh(prefs, force = true)
-                tries++
-            }
-        }
-    }
-    // signed out: watch for the sign-in (it happens in the side menu, without leaving Home) and load the widgets then
-    if (HomeWidgetData.signedOut) LaunchedEffect(Unit) {
-        while (!prefs.hasNpssoToken()) kotlinx.coroutines.delay(2_000L)
-        HomeWidgetData.refresh(prefs, force = true)
-    }
+    WidgetRefresh(prefs)
     val activity = LocalContext.current.findActivity()
     val scope = rememberCoroutineScope()
     val req = remember { HomeWidget.values().associateWith { FocusRequester() } }
@@ -661,6 +638,42 @@ private fun widgetColumns(order: List<HomeWidget>): List<List<HomeWidget>> {
     return out
 }
 
+/** Keeps the widgets' data fresh while Home is on screen (the TV's widgets and the phone's). */
+@Composable
+private fun WidgetRefresh(prefs: Preferences) {
+    val returns = HomeWidgetData.returns
+    // the saved widgets at once (before PSN answers), and a cloud session the widget is still counting itself
+    val widgetCtx = LocalContext.current
+    remember { HomeWidgetData.restore(widgetCtx); com.metallic.chiaki.cloudpadui.data.PlayBaseline.load(widgetCtx.applicationContext) }
+    LaunchedEffect(returns) {
+        // after the tab's own cross-fade (400 ms): data landing mid-switch rebuilt the widgets during the animation
+        kotlinx.coroutines.delay(450L)
+        // and after a closing stream's dissolve: the widgets' data landing mid-animation stuttered it
+        CloseDissolve.awaitIdle()
+        // a forced reload once per return to the app (a session ended: play time and trophies changed), not on every
+        // switch to this tab: this effect restarts each time Home is shown, and it used to refetch everything each time
+        val fresh = returns > HomeWidgetData.handledReturns
+        HomeWidgetData.handledReturns = returns
+        HomeWidgetData.refresh(prefs, force = fresh)
+        if (fresh) {
+            kotlinx.coroutines.delay(90_000L)
+            HomeWidgetData.refresh(prefs, force = true)
+            // PSN still hasn't recorded the cloud session the widget is counting: every 2 minutes, for up to 10 more
+            var tries = 0
+            while (com.metallic.chiaki.cloudpadui.data.PlayBaseline.pending && tries < 5) {
+                kotlinx.coroutines.delay(120_000L)
+                HomeWidgetData.refresh(prefs, force = true)
+                tries++
+            }
+        }
+    }
+    // signed out: watch for the sign-in (it happens in the side menu, without leaving Home) and load the widgets then
+    if (HomeWidgetData.signedOut) LaunchedEffect(Unit) {
+        while (!prefs.hasNpssoToken()) kotlinx.coroutines.delay(2_000L)
+        HomeWidgetData.refresh(prefs, force = true)
+    }
+}
+
 /** What every widget card gets from the section: its focus, whether it's being moved, and the move actions. */
 private class WidgetSlot(
     val modifier: Modifier, val moving: Boolean,
@@ -668,7 +681,7 @@ private class WidgetSlot(
 )
 
 /** The keys that press a card: the remote's OK / Enter and the pad's ✕ (BUTTON_A). */
-private val CONFIRM_KEYS = setOf(
+internal val CONFIRM_KEYS = setOf(
     android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER,
     android.view.KeyEvent.KEYCODE_NUMPAD_ENTER, android.view.KeyEvent.KEYCODE_BUTTON_A
 )
@@ -1158,7 +1171,7 @@ private fun ControllersWidget(controllers: List<ControllerUi>, slot: WidgetSlot,
                     val colour = batteryColour(p)
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         BatteryRing(p, colour)
-                        Text(p.pct?.let { "$it%" } ?: "?", style = androidx.tv.material3.LocalTextStyle.current.merge(em), fontSize = 11.sp, lineHeight = 13.sp, color = colour, maxLines = 1)
+                        Text(batteryShort(p), style = androidx.tv.material3.LocalTextStyle.current.merge(em), fontSize = 11.sp, lineHeight = 13.sp, color = colour, maxLines = 1)
                     }
                 }
             }
@@ -1166,9 +1179,314 @@ private fun ControllersWidget(controllers: List<ControllerUi>, slot: WidgetSlot,
     }
 }
 
-/** "82%", "Charging · 82%", "Charged", "Low · 9%": the same wording as the side menu card. */
+/** "82%", "Charging · 82%", "Charged", "Low · 9%" (on a cable only "Charging" under 80%, else just the level): the same wording as the side menu card. */
 private fun batteryStatus(p: ControllerUi): String {
     val battery = p.pct?.let { "$it%" } ?: "Battery unknown"
     val full = (p.pct ?: 0) >= 100
-    return when { p.charging && full -> "Charged"; p.charging -> "Charging · $battery"; p.low -> "Low · $battery"; else -> battery }
+    return when { p.wired -> if (p.charging && (p.pct ?: 100) < 80) "Charging · $battery" else battery; p.charging && full -> "Charged"; p.charging -> "Charging · $battery"; p.low -> "Low · $battery"; else -> battery }
+}
+
+/* ---------- the phone's widgets ---------- */
+
+/** The row the phone's widgets are in: a selected one scrolls it. */
+private val LocalWidgetRow = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.foundation.ScrollState> { error("no widget row") }
+
+/** A widget's height, and its width: they're squares. Trophies is two of them and the gap between. */
+@Composable
+private fun widgetSide(): Dp = if (LocalPhone.current?.wide == true) 112.dp else 100.dp
+
+/** The room over and under sideways Home's widgets for their shadow and the selector, which its fade would cut. */
+internal val PhoneWidgetRoom = 10.dp
+
+/** The phone's order: the one picked in Settings > Home, without Recently Played (the games are right under it). */
+private fun phoneWidgetOrder(saved: String?, wide: Boolean): List<HomeWidget> {
+    val base = if (wide) listOf(HomeWidget.Consoles, HomeWidget.Friends, HomeWidget.Trophies, HomeWidget.Controllers, HomeWidget.Wishlist)
+        else listOf(HomeWidget.Consoles, HomeWidget.Friends, HomeWidget.Controllers, HomeWidget.Trophies, HomeWidget.Wishlist)
+    val picked = saved?.split(',')?.mapNotNull { s -> base.firstOrNull { it.id == s } }?.distinct().orEmpty()
+    return picked + base.filter { it !in picked }
+}
+
+private fun widgetBold(size: Float, line: Float, color: Color = Palette.Text) =
+    phoneText(size, line, 600, color).copy(fontFamily = com.metallic.chiaki.cloudpadui.ui.theme.NotoSansSemibold)
+
+private val WidgetDim = Color(0x59FFFFFF)
+private val WidgetSoft = Color(0xFFC3C6CC)
+
+/** One phone widget. Sideways a solid card like Remote Play's consoles; upright light glass over the game's art. */
+@Composable
+private fun PhoneWidget(onClick: () -> Unit, label: String, modifier: Modifier = Modifier, long: Boolean = false, backdrop: (@Composable BoxScope.() -> Unit)? = null,
+                        content: @Composable BoxScope.() -> Unit) {
+    val solid = LocalPhone.current?.wide == true
+    val side = widgetSide()
+    PhoneTap(onClick, modifier.clearInRow(LocalWidgetRow.current, after = if (solid) 56.dp else 20.dp).size(if (long) side * 2 + 12.dp else side, side), corner = 16.dp, label = label) {
+        val shape = RoundedCornerShape(16.dp)
+        Box(Modifier.fillMaxSize().then(if (solid) Modifier.phoneLift(16.dp, 6.dp).clip(shape).background(Brush.linearGradient(listOf(Color(0xFF2B2D34), Color(0xFF1E1F24))))
+            else Modifier.clip(shape).background(Brush.linearGradient(listOf(Color.White.copy(alpha = .1625f), Color.White.copy(alpha = .091f)))))) { backdrop?.invoke(this) }
+        Box(Modifier.fillMaxSize().phoneEdge(16.dp, 1.2f), content = content)
+    }
+}
+
+/** A square one: its picture, a word and a line about it. */
+@Composable
+private fun PhoneSquare(onClick: () -> Unit, label: String, modifier: Modifier, title: String, sub: String, titleColour: Color = Palette.Text, dot: Boolean = false,
+                        backdrop: (@Composable BoxScope.() -> Unit)? = null, picture: @Composable () -> Unit) {
+    val side = widgetSide()
+    PhoneWidget(onClick, label, modifier, backdrop = backdrop) {
+        Box(Modifier.align(Alignment.TopCenter).padding(top = 12.dp).fillMaxWidth().height(side - 58.dp), contentAlignment = Alignment.Center) { picture() }
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 6.dp, end = 6.dp, bottom = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, style = widgetBold(13.5f, 18f, titleColour), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (dot) Box(Modifier.padding(end = 6.dp).size(7.dp).clip(CircleShape).background(OnlineGreen))
+                Text(sub, style = phoneText(11.5f, 15f, 400, WidgetSoft), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** A console's icon by its weight: neither drawing's middle is the middle of its file (the PS5's pad is at its right). */
+@Composable
+private fun WidgetConsole(kind: String, size: Dp, on: Boolean) =
+    Icon(painterResource(Ic.console(kind)), null, Modifier.offset(x = size * when (kind) { "ps5" -> .046f; "ps4" -> -.0388f; else -> 0f }).size(size), tint = if (on) Color.White else WidgetDim)
+
+/** A trophy's picture and where the cup is in it: each leaves different room around, a silver one came out smaller than a platinum. */
+private class Cup(val picture: Int, val l: Int, val t: Int, val r: Int, val b: Int)
+private val trophyCups = listOf(
+    Cup(com.pylux.stream.R.drawable.trophy_platinum, 66, 26, 190, 222), Cup(com.pylux.stream.R.drawable.trophy_gold, 50, 31, 206, 221),
+    Cup(com.pylux.stream.R.drawable.trophy_silver, 55, 41, 201, 221), Cup(com.pylux.stream.R.drawable.trophy_bronze, 55, 41, 201, 221))
+
+/** The cups made so far: a few small pictures, by cup and height. */
+private val cupPictures = HashMap<Pair<Int, Int>, androidx.compose.ui.graphics.ImageBitmap>()
+
+/** One of the four cups, the cup itself [height] tall. Made smaller by halves first: straight down to a tag's size it came out jagged. */
+@Composable
+private fun TrophyCup(i: Int, height: Dp) {
+    val cup = trophyCups[i]
+    val res = LocalContext.current.resources
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { height.roundToPx() }.coerceAtLeast(1)
+    val ratio = (cup.r - cup.l) / (cup.b - cup.t).toFloat()
+    val picture = remember(i, px) { cupPictures.getOrPut(i to px) {
+        var p = android.graphics.Bitmap.createBitmap(android.graphics.BitmapFactory.decodeResource(res, cup.picture), cup.l, cup.t, cup.r - cup.l, cup.b - cup.t)
+        while (p.height > px * 2) p = android.graphics.Bitmap.createScaledBitmap(p, (p.width / 2).coerceAtLeast(1), p.height / 2, true)
+        android.graphics.Bitmap.createScaledBitmap(p, Math.round(px * ratio).coerceAtLeast(1), px, true).asImageBitmap()
+    } }
+    Image(picture, null, Modifier.size(height * ratio, height), contentScale = ContentScale.FillBounds)
+}
+
+private fun trophyTotal(t: TrophyAccountSummary) = String.format(Locale.US, "%,d", t.counts().sum())
+
+/** "Ready", "Rest mode" or "Offline": the best any of them is. */
+private fun consoleState(l: List<Console>) = when { l.any { it.status == "ready" } -> "Ready"; l.any { it.status == "standby" } -> "Rest mode"; else -> "Offline" }
+private fun consoleName(kind: String) = kind.uppercase()
+
+/**
+ * Home's widgets on a phone, in one row that scrolls. Sideways with a game [picked] they make room for its logo and tags: small
+ * pills, the console's only when that game is installed on one.
+ */
+@Composable
+internal fun PhoneWidgets(consoles: List<Console>, controllers: List<ControllerUi>, prefs: Preferences, onOpenConsoles: () -> Unit, onOpenSideMenu: () -> Unit, picked: RecentGame? = null) {
+    WidgetRefresh(prefs)
+    val spots = remember { HomeWidget.values().associateWith { FocusRequester() } }
+    if (LocalPhone.current?.wide != true) { PhoneSquares(consoles, controllers, prefs, spots, onOpenConsoles, onOpenSideMenu); return }
+    val last = remember { arrayOfNulls<RecentGame>(1) }
+    if (picked != null) last[0] = picked
+    val game = picked ?: last[0]   // (the pills on their way out keep theirs)
+    // a controller that comes up to the pills turns them into squares: its selector goes on to the same one
+    var land by remember { mutableStateOf<HomeWidget?>(null) }
+    LaunchedEffect(picked == null, land) {
+        val to = land ?: return@LaunchedEffect
+        if (picked != null) return@LaunchedEffect
+        for (i in 0 until 8) { androidx.compose.runtime.withFrameNanos { }; if (runCatching { spots.getValue(to).requestFocus() }.isSuccess && i > 1) break }
+        land = null
+    }
+    // 0 = pills, 1 = squares. Both stay built and only their opacity moves: building the squares as they came in held up the
+    // very frames they were to fade in on. The two fades overlap, so there's never a moment with neither
+    val big = picked == null
+    val shown = animateFloatAsState(if (big) 1f else 0f, tween(340, easing = PhoneEase), label = "phoneWidgets")
+    val squares by remember(big) { androidx.compose.runtime.derivedStateOf { big || shown.value > 0f } }
+    val pills by remember(big) { androidx.compose.runtime.derivedStateOf { !big || shown.value < 1f } }
+    // (the pills are lower than the squares: right over the games, the logo and tags are above them)
+    Box(Modifier.fillMaxWidth().height(widgetSide() + PhoneWidgetRoom * 2)) {
+        if (game != null) Box(Modifier.fillMaxSize().placedWhen { pills }.graphicsLayer { alpha = (1f - shown.value / .7f).coerceIn(0f, 1f) }, contentAlignment = Alignment.BottomStart) {
+            // (the one the selector came up on keeps it until its square has it)
+            PhonePills(game, consoles, controllers, prefs, !big || land != null, { land = it }, onOpenConsoles, onOpenSideMenu)
+        }
+        Box(Modifier.fillMaxSize().placedWhen { squares }.graphicsLayer { alpha = ((shown.value - .1f) / .9f).coerceIn(0f, 1f) }, contentAlignment = Alignment.BottomStart) {
+            PhoneSquares(consoles, controllers, prefs, spots, onOpenConsoles, onOpenSideMenu, selectable = big)
+        }
+    }
+}
+
+/** Built and measured, but not on the screen (nor under a finger) while [on] is false. */
+private fun Modifier.placedWhen(on: () -> Boolean): Modifier = layout { m, c -> val p = m.measure(c); layout(p.width, p.height) { if (on()) p.place(0, 0) } }
+
+@Composable
+private fun PhoneSquares(consoles: List<Console>, controllers: List<ControllerUi>, prefs: Preferences, spots: Map<HomeWidget, FocusRequester>, onOpenConsoles: () -> Unit, onOpenSideMenu: () -> Unit,
+                         /** a controller can get to them */ selectable: Boolean = true) {
+    val wide = LocalPhone.current?.wide == true
+    val side = widgetSide()
+    val activity = LocalContext.current.findActivity()
+    val signedOut = HomeWidgetData.signedOut
+    val order = phoneWidgetOrder(com.metallic.chiaki.cloudpadui.data.HomeLayout.order, wide)
+    val row = rememberScrollState()
+    // (sideways the row fades out at its right: the last widget rests before that)
+    androidx.compose.runtime.CompositionLocalProvider(LocalWidgetRow provides row) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(row).padding(start = 20.dp, end = if (wide) 56.dp else 20.dp, top = if (wide) PhoneWidgetRoom else 0.dp, bottom = if (wide) PhoneWidgetRoom else 0.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        for (w in order) key(w) {
+            val at = Modifier.focusRequester(spots.getValue(w)).focusProperties { canFocus = selectable }
+            when (w) {
+            HomeWidget.Consoles -> {
+                // PS5s first; the ones that aren't on are dimmed
+                val all = consoles.sortedByDescending { it.kind }
+                val ready = all.count { it.status == "ready" }
+                val kinds = all.map { it.kind }.distinct()
+                val title = when { all.isEmpty() -> "Add console"; all.size == 1 -> consoleName(all[0].kind); all.size == 2 && kinds.size == 2 -> kinds.joinToString(" + ") { consoleName(it) }; else -> "${all.size} consoles" }
+                val sub = when {
+                    all.isEmpty() -> "None yet"
+                    all.size == 1 || ready == 0 -> consoleState(all)
+                    ready == all.size -> if (ready == 2) "Both ready" else "All ready"
+                    all.size == 2 && kinds.size == 2 -> "${consoleName(all.first { it.status == "ready" }.kind)} ready"
+                    else -> "$ready ready"
+                }
+                PhoneSquare(onOpenConsoles, "Consoles: $title, $sub", at, title, sub) {
+                    if (all.isEmpty()) Canvas(Modifier.size(side - 66.dp)) {
+                        val a = size.width * 5 / 24; val z = size.width - a; val m = size.width / 2; val t = size.width * 1.7f / 24
+                        drawLine(Color.White, Offset(a, m), Offset(z, m), t, StrokeCap.Round); drawLine(Color.White, Offset(m, a), Offset(m, z), t, StrokeCap.Round)
+                    } else Row(horizontalArrangement = Arrangement.spacedBy(if (all.size > 2) 3.dp else 8.dp)) {
+                        val icon = side - when (all.size) { 1 -> 67.dp; 2 -> 75.dp; else -> 82.dp }
+                        all.take(3).forEach { WidgetConsole(it.kind, icon, it.status == "ready") }
+                    }
+                }
+            }
+            HomeWidget.Friends -> {
+                val online = HomeWidgetData.friends?.filter { it.isOnline }
+                val one = online?.singleOrNull()
+                PhoneSquare({ SidebarRequest.friends = true; onOpenSideMenu() }, "Friends", at, one?.onlineId ?: "Friends",
+                    when { online == null -> if (signedOut) "Sign in" else "Loading…"; online.isEmpty() -> "None online"; one != null -> "Online"; else -> "${online.size} online" }, dot = !online.isNullOrEmpty()) {
+                    when {
+                        online.isNullOrEmpty() -> Icon(painterResource(Ic.friends), null, Modifier.size(side - 76.dp), tint = WidgetDim)
+                        one != null -> AsyncImage(one.avatarUrl, null, Modifier.size(side - 64.dp).clip(CircleShape).background(Color(0xFF34436A)), contentScale = ContentScale.Crop)
+                        else -> FriendFaces(online, (side - 60.dp) * .72f, 14.dp)
+                    }
+                }
+            }
+            HomeWidget.Trophies -> {
+                val t = HomeWidgetData.trophies
+                PhoneWidget({ if (activity != null) TrophyGames.show(activity, prefs) }, "Trophies", at, long = true) {
+                    val top = phoneText(11.5f, 16f, 500, Color(0xFFD3D5DA))
+                    Text(if (t == null) "Trophies" else "Level ${t.level}", Modifier.align(Alignment.TopStart).padding(start = 13.dp, top = 10.dp), style = top, maxLines = 1)
+                    if (t == null) Text(if (signedOut) "Sign in to see trophies" else "Loading…", Modifier.align(Alignment.BottomStart).padding(start = 13.dp, bottom = 10.dp), style = phoneText(11.5f, 15f, 400, WidgetSoft), maxLines = 1)
+                    else {
+                        Text("${trophyTotal(t)} trophies", Modifier.align(Alignment.TopEnd).padding(end = 13.dp, top = 10.dp), style = top, maxLines = 1)
+                        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 15.dp, end = 15.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            t.counts().forEachIndexed { i, c -> Column(Modifier.width(46.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                TrophyCup(i, side * .25f)
+                                RollingText(compact(c), widgetBold(12.5f, 16f), Modifier.padding(top = 8.dp))
+                            } }
+                        }
+                    }
+                }
+            }
+            HomeWidget.Controllers -> {
+                val low = controllers.filter { !it.wired }.minByOrNull { it.pct ?: 101 }
+                val one = controllers.singleOrNull()
+                PhoneSquare(onOpenSideMenu, "Controllers", at,
+                    when { one != null -> one.pct?.let { "$it%" } ?: one.name; controllers.size == 2 -> controllers.joinToString(" · ") { c -> batteryShort(c) }; controllers.isEmpty() -> "Controller"; else -> "${controllers.size} controllers" },
+                    when { one != null -> if (one.wired) (if (one.charging && (one.pct ?: 100) < 80) "Charging" else one.name) else if (one.charging) (if ((one.pct ?: 0) >= 100) "Charged" else "Charging") else if (one.pct == null) "Player ${one.player}" else one.name
+                        controllers.size == 2 -> "2 controllers"; controllers.isEmpty() -> "Press PS"; else -> low?.pct?.let { "$it% lowest" } ?: "Connected" },
+                    titleColour = if (one?.low == true && !one.wired) batteryColour(one) else Palette.Text) {
+                    if (controllers.isEmpty()) Icon(painterResource(Ic.dualsense), null, Modifier.size(side - 62.dp), tint = WidgetDim)
+                    else Row(horizontalArrangement = Arrangement.spacedBy(if (controllers.size > 2) 4.dp else 8.dp)) {
+                        val ring = (side - when (controllers.size) { 1 -> 60.dp; 2 -> 72.dp; else -> 82.dp }).coerceAtLeast(24.dp)
+                        controllers.take(3).forEach { PhoneRing(it, ring) }
+                    }
+                }
+            }
+            HomeWidget.Wishlist -> {
+                val g = HomeWidgetData.featuredWish
+                PhoneSquare({ if (activity != null) openWishInStore(activity) }, "Wishlist", at, "Wishlist", when {
+                    g != null -> if (g.isFree) "Free now" else g.discountText?.takeIf { it.isNotBlank() }?.let { "$it now" } ?: g.price
+                    signedOut -> "Sign in"; !HomeWidgetData.wishlistLoaded -> "Loading…"; HomeWidgetData.wishlist == null -> "Couldn't load"; else -> "Empty" },
+                    backdrop = g?.artUrl?.let { url -> {
+                        AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = androidx.compose.ui.BiasAlignment(0f, -.4f))
+                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.35f to Color(0x200D0E12), 1f to Color(0xEE0D0E12))))
+                    } }) { if (g?.artUrl == null) Icon(painterResource(Ic.heart), null, Modifier.size(side - 74.dp), tint = WidgetDim) }
+            }
+            HomeWidget.Recent -> Unit
+        } }
+    }
+    }
+}
+
+/** Up to three friends' pictures, each a little over the one before. */
+@Composable
+private fun FriendFaces(online: List<Friend>, size: Dp, over: Dp) = Row(horizontalArrangement = Arrangement.spacedBy(-over)) {
+    online.take(3).forEach { f -> AsyncImage(f.avatarUrl, null, Modifier.size(size + 4.dp).clip(CircleShape).background(Color(0xFF24262C)).padding(2.dp).clip(CircleShape).background(Color(0xFF34436A)), contentScale = ContentScale.Crop) }
+}
+
+/** The widgets as small pills, while a game is picked sideways. */
+@OptIn(androidx.compose.animation.ExperimentalAnimationApi::class)
+@Composable
+private fun PhonePills(game: RecentGame?, consoles: List<Console>, controllers: List<ControllerUi>, prefs: Preferences, selectable: Boolean, onSelect: (HomeWidget) -> Unit, onOpenConsoles: () -> Unit, onOpenSideMenu: () -> Unit) {
+    val activity = LocalContext.current.findActivity()
+    val row = rememberScrollState()
+    androidx.compose.runtime.CompositionLocalProvider(LocalWidgetRow provides row) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(row).padding(start = 20.dp, end = 47.dp, top = PhoneWidgetRoom, bottom = PhoneWidgetRoom)) {
+        for (w in phoneWidgetOrder(com.metallic.chiaki.cloudpadui.data.HomeLayout.order, true)) key(w) { when (w) {
+            HomeWidget.Consoles -> {
+                val on = consoles.filter { c -> game?.consoles?.any { it.first.id == c.id } == true }
+                val kept = remember { arrayOf(on) }
+                if (on.isNotEmpty()) kept[0] = on
+                val shown = kept[0]
+                androidx.compose.animation.AnimatedVisibility(on.isNotEmpty(), enter = fadeIn(tween(220)) + androidx.compose.animation.expandHorizontally(tween(260)),
+                    exit = fadeOut(tween(140)) + androidx.compose.animation.shrinkHorizontally(tween(260))) {
+                    val state = consoleState(shown)
+                    PhonePill("Consoles, $state", selectable, { onSelect(w) }, onOpenConsoles) {
+                        val best = shown.filter { consoleState(listOf(it)) == state }.map { it.kind }.distinct().sortedDescending()
+                        best.forEach { Icon(painterResource(Ic.console(it)), null, Modifier.size(17.dp), tint = Color.White) }
+                        PillText(state)
+                    }
+                }
+            }
+            HomeWidget.Friends -> HomeWidgetData.friends?.filter { it.isOnline }?.let { online ->
+                PhonePill("Friends", selectable, { onSelect(w) }, { SidebarRequest.friends = true; onOpenSideMenu() }) {
+                    if (online.isEmpty()) Icon(painterResource(Ic.friends), null, Modifier.size(16.dp), tint = WidgetDim) else FriendFaces(online, 22.dp, 7.dp)
+                    PillText(if (online.isEmpty()) "None online" else "${online.size} online")
+                }
+            }
+            HomeWidget.Trophies -> HomeWidgetData.trophies?.let { t ->
+                PhonePill("Trophies", selectable, { onSelect(w) }, { if (activity != null) TrophyGames.show(activity, prefs) }) {
+                    Row(Modifier.padding(end = 2.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) { for (i in 0..3) TrophyCup(i, 12.5.dp) }
+                    PillText(trophyTotal(t))
+                }
+            }
+            HomeWidget.Controllers -> if (controllers.isNotEmpty()) PhonePill("Controllers", selectable, { onSelect(w) }, onOpenSideMenu) {
+                Icon(painterResource(Ic.dualsense), null, Modifier.size(18.dp), tint = Color.White)
+                PillText(controllers.take(2).joinToString(" · ") { c -> batteryShort(c) }, controllers.singleOrNull()?.takeIf { it.low && !it.wired }?.let { batteryColour(it) } ?: Color.White)
+            } else Unit
+            HomeWidget.Wishlist, HomeWidget.Recent -> Unit
+        } }
+    }
+    }
+}
+
+/** (it keeps the gap to the next one itself, so one that isn't there leaves none. No selector on it: that goes on to its square at once) */
+@Composable
+private fun PhonePill(label: String, selectable: Boolean, onSelect: () -> Unit, onClick: () -> Unit, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    PhoneTap(onClick, Modifier.padding(end = 9.dp).focusProperties { canFocus = selectable }.height(34.dp), corner = 17.dp, onFocus = { if (!PhoneUi.touching) onSelect() }, label = label, ring = false) {
+        Row(Modifier.fillMaxHeight().clip(CircleShape).background(Color(0xD91E1F24)).phoneEdge(17.dp, 1.2f).padding(horizontal = 13.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp), content = content)
+    }
+}
+
+@Composable
+private fun PillText(text: String, colour: Color = Color.White) = Text(text, style = phoneText(12.5f, 17f, 500, colour), maxLines = 1)
+
+/** The side menu's battery ring at a phone widget's size. */
+@Composable
+private fun PhoneRing(p: ControllerUi, size: Dp = 46.dp) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        val k = size / 64.dp
+        Box(Modifier.requiredSize(64.dp).graphicsLayer { scaleX = k; scaleY = k }, contentAlignment = Alignment.Center) { BatteryRing(p, batteryColour(p)) }
+    }
 }

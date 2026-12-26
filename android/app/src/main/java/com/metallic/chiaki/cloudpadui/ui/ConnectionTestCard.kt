@@ -105,7 +105,7 @@ internal fun ConnectionTestBody(ui: ConnectionTestUi, intro: Boolean) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // kept in the layout when hidden: the icons and result stay where they are when the test finishes
         Text("Checking how fast you reach the PlayStation cloud. It takes a few seconds and doesn't start a game.",
-            fontSize = 16.sp, lineHeight = 23.sp, color = Palette.Text2, textAlign = TextAlign.Center,
+            fontSize = byPhone(16.sp, 14.sp), lineHeight = byPhone(23.sp, 20.sp), color = Palette.Text2, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = if (intro) 1f else 0f })
         Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -113,11 +113,11 @@ internal fun ConnectionTestBody(ui: ConnectionTestUi, intro: Boolean) {
             val glyph = remember(net.link, net.signal) {
                 if (net.link == ConnectionTest.Link.ETHERNET) ethernetGlyph else wifiGlyph(net.signal)
             }
-            Icon(glyph, null, Modifier.size(56.dp), tint = Color.Unspecified)
-            Spacer(Modifier.width(34.dp))
+            Icon(glyph, null, Modifier.size(byPhone(56.dp, 44.dp)), tint = Color.Unspecified)
+            Spacer(Modifier.width(byPhone(34.dp, 16.dp)))
             TestDots(running = ui.running)
-            Spacer(Modifier.width(34.dp))
-            Icon(painterResource(R.drawable.ic_set_cloud), null, Modifier.size(62.dp), tint = Palette.Text)
+            Spacer(Modifier.width(byPhone(34.dp, 16.dp)))
+            Icon(painterResource(R.drawable.ic_set_cloud), null, Modifier.size(byPhone(62.dp, 48.dp)), tint = Palette.Text)
         }
         // "Testing..." and the result crossfade (the result snapped in before)
         androidx.compose.animation.Crossfade(targetState = ui.result to ui.running,
@@ -126,8 +126,8 @@ internal fun ConnectionTestBody(ui: ConnectionTestUi, intro: Boolean) {
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (r == null) Text(if (running) "Testing…" else "", fontSize = 16.sp, color = Palette.Text2)
             else {
-                Text(r.title, fontSize = 22.sp, fontWeight = FontWeight.W600, color = Palette.Text, textAlign = TextAlign.Center)
-                if (r.detail.isNotEmpty()) Text(r.detail, fontSize = 16.sp, color = Palette.Text2, textAlign = TextAlign.Center)
+                Text(r.title, fontSize = byPhone(22.sp, 18.sp), fontWeight = FontWeight.W600, color = Palette.Text, textAlign = TextAlign.Center)
+                if (r.detail.isNotEmpty()) Text(r.detail, fontSize = byPhone(16.sp, 14.sp), color = Palette.Text2, textAlign = TextAlign.Center)
             }
         }
         }
@@ -139,7 +139,7 @@ internal fun ConnectionTestBody(ui: ConnectionTestUi, intro: Boolean) {
 private fun TestDots(running: Boolean) {
     val t = if (running) rememberInfiniteTransition(label = "dots")
         .animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "dotsT") else null
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(byPhone(16.dp, 10.dp))) {
         repeat(7) { i ->
             Box(Modifier.size(8.dp).graphicsLayer {
                 alpha = if (t == null) 1f else {
@@ -171,9 +171,9 @@ object ConnectionTestDialog {
                         val first = remember { FocusRequester() }
                         LaunchedEffect(ui.running) { runCatching { first.requestFocus() } }
                         Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
-                            Column(Modifier.width(760.dp).background(Palette.Bg).padding(horizontal = 40.dp, vertical = 36.dp),
+                            Column(Modifier.popupCard(760.dp),
                                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Text("Connection test", fontSize = 26.sp, fontWeight = FontWeight.W600, color = Palette.Text)
+                                Text("Connection test", fontSize = byPhone(26.sp, 20.sp), fontWeight = FontWeight.W600, color = Palette.Text)
                                 ConnectionTestBody(ui, intro = ui.result == null)
                                 Spacer(Modifier.height(10.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -200,9 +200,9 @@ object ConnectionTestDialog {
             setWindowAnimations(com.pylux.stream.R.style.PopupFade)
             WindowCompat.setDecorFitsSystemWindows(this, false)
             WindowInsetsControllerCompat(this, decorView).apply {
-                hide(WindowInsetsCompat.Type.systemBars())
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
+            PhoneUi.bars(this)
         }
         d.setCancelable(true)
         d.setOnDismissListener { ui.cancel(); onClosed() }

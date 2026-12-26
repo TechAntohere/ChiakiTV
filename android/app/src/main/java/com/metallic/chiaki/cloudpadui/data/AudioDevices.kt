@@ -71,6 +71,9 @@ object AudioDevices {
         appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY_MIC, key)?.apply()
     }
 
+    /** A wired DualSense in a stream: its microphone is used unless another one is picked (its own is no Android device then). */
+    fun padMicWanted(): Boolean = chosen == AUTO || preferredInput() == null
+
     /** The picked microphone if it's connected now; null = Android's default (automatic, or the pick is gone). */
     fun preferredInput(): AudioDeviceInfo? {
         val key = chosen

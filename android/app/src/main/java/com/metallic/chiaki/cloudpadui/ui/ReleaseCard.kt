@@ -81,7 +81,9 @@ object ReleaseCard {
      *  laid out in that frame, so a recording cropped to 16:9 loses nothing */
     @Volatile var band = 1f
     /** the wave's centre line height (NDC, +up): Home's 0.40, the card's 76% down the 16:9 frame */
-    fun centre(): Float = 0.40f + (cardCentre() - 0.40f) * k
+    fun centre(): Float = home + (cardCentre() - home) * k
+    /** Home's own: a little higher on a phone, whose low screen puts the widgets and games over more of it */
+    private val home: Float get() = if (PhoneUi.active) 0.54f else 0.40f
     private fun cardCentre(): Float = 1f - 2f * ((1f - band) / 2f + 0.76f * band)
     /** the top of the card's wave (its highest strand, about), as a share of the screen's height from the top */
     fun waveTopFrac(): Float = (1f - cardCentre()) / 2f - 0.17f

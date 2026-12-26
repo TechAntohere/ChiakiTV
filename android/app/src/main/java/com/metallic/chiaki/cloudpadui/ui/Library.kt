@@ -61,11 +61,20 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 @Composable
 internal fun RoomBackdrop() {
     if (BlurBackdrop.seeThrough || com.metallic.chiaki.cloudpadui.data.DebugFlags.seeThroughMenus) { BackdropFill(); return }
+    Box(Modifier.fillMaxSize()) {
+        RoomStill()
+        // (the sparkles ride above it, a little brighter)
+        ParticleField(flowX = 1f, slant = 0.18f, ribbonAlpha = 0f, strandAlpha = 0f, sparkleGain = 1.6f)
+    }
+}
+
+/** The room alone, nothing moving in it (a phone's Home held sideways too). */
+@Composable
+internal fun RoomStill() {
     Box(Modifier.fillMaxSize().background(Palette.Page)) {
         androidx.compose.foundation.Image(painterResource(com.pylux.stream.R.drawable.library_room), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        // a dark wash: the room stays a quiet backdrop behind the grid; the sparkles ride above it, a little brighter
+        // a dark wash: the room stays a quiet backdrop behind what's on it
         Box(Modifier.fillMaxSize().background(Color(0x94070910)))
-        ParticleField(flowX = 1f, slant = 0.18f, ribbonAlpha = 0f, strandAlpha = 0f, sparkleGain = 1.6f)
     }
 }
 
@@ -84,13 +93,14 @@ fun LibraryScreen(
     var kbOpen by remember { mutableStateOf(startSearch) }
     var kbCursor by remember { mutableIntStateOf(0) }
     val searchReq = remember { androidx.compose.ui.focus.FocusRequester() }
-    androidx.activity.compose.BackHandler(enabled = kbOpen) { kbOpen = false; runCatching { searchReq.requestFocus() } }
+    androidx.activity.compose.BackHandler(enabled = kbOpen && LocalPhone.current == null) { kbOpen = false; runCatching { searchReq.requestFocus() } }
     // anything else selected (a tile, a tab, a filter: by controller or touch) closes the keyboard; it stayed open over
     // them. Checked a moment later, so focus passing from the search bar into the keyboard isn't taken for leaving
     var kbFocused by remember { mutableStateOf(false) }
     var searchFocused by remember { mutableStateOf(false) }
+    val onPhone = LocalPhone.current != null   // its own search field and focus (PhoneLibrary)
     LaunchedEffect(kbOpen, kbFocused, searchFocused) {
-        if (!kbOpen || kbFocused || searchFocused) return@LaunchedEffect
+        if (onPhone || !kbOpen || kbFocused || searchFocused) return@LaunchedEffect
         kotlinx.coroutines.delay(150)
         if (kbOpen && !kbFocused && !searchFocused) kbOpen = false
     }
@@ -146,7 +156,10 @@ fun LibraryScreen(
         val tabGames = if (src == "plus") cloudGames
             // a game owned and also in PS Plus (same platform) is listed once: the owned copy, in the list's own order
             // (Owned too, now that it takes in the other version of an owned game)
-            else cloudGames.sortedByDescending { it.isOwned || it.license != GameLicense.NONE }.distinctBy { versionKey(it.name) + "|" + it.platform.uppercase() }
+            // PS4 games in the catalog are each their own game, even with the same name (MediEvil's remake and the original,
+            // Forbidden Siren's PS2 and PS4 releases): merged by name, All had three fewer PS4 games than PS Plus
+            else cloudGames.sortedByDescending { it.isOwned || it.license != GameLicense.NONE }
+                .distinctBy { if (it.plusCatalog && it.platform.equals("ps4", ignoreCase = true)) it.productId else versionKey(it.name) + "|" + it.platform.uppercase() }
                 .toSet().let { keep -> cloudGames.filter { it in keep } }
         tabGames.filter { g ->
             val genres = g.genres.ifEmpty { scrapedMeta(g)?.genres.orEmpty() }
@@ -168,7 +181,7 @@ fun LibraryScreen(
         x as? android.app.Activity
     }
     LaunchedEffect(src, entries.isEmpty()) {
-        if (kbOpen) return@LaunchedEffect   // opened to search: the keyboard keeps focus
+        if (onPhone || kbOpen) return@LaunchedEffect   // opened to search: the keyboard keeps focus
         runCatching { gridState.scrollToItem(0) }
         // the first tile exists only once the grid has laid it out: try for a few frames
         repeat(10) {
@@ -181,7 +194,7 @@ fun LibraryScreen(
     /** A version's button in the "Which version" choice. PS5 cloud streaming isn't available right now: its button
      *  says so, and pressing it plays the waiting screen for its art, then the same message (StreamViewModel). */
     fun versionAction(v: PlayableCloudGame): DialogAction =
-        DialogAction(if (!com.metallic.chiaki.cloudpadui.data.Ps5Cloud.canStream(v.platform)) "PS5 · Unavailable right now" else v.platform.uppercase()) { onLaunch(v) }
+        DialogAction(if (!com.metallic.chiaki.cloudpadui.data.Ps5Cloud.canStream(v.platform)) "PS5 · Unavailable" else v.platform.uppercase(), Ic.platform(v.platform.uppercase())) { onLaunch(v) }
     /** From the cloud: its version, asked when it has both. */
     fun stream(allVersions: List<PlayableCloudGame>) {
         // one that can be streamed first (PS4 while PS5 cloud is unavailable)
@@ -205,6 +218,11 @@ fun LibraryScreen(
         if (both != null && remotePlayable(versions)) { both(versions); return }
         stream(versions)
     }
+    if (LocalPhone.current != null) {
+        PhoneLibrary(LibraryState(src, { src = it }, gen, { gen = it }, genre, { genre = it }, genreChips,
+            query, { query = it }, kbOpen, { kbOpen = it }, entries, ::remotePlayable, ::play), onBack)
+        return
+    }
     val list = remember(src, gen, genre, query) {
         Library.all.filter { g ->
             (if (src == "plus") g.plus else !g.plus) &&
@@ -223,8 +241,8 @@ fun LibraryScreen(
         else when (e.nativeKeyEvent.keyCode) {
             android.view.KeyEvent.KEYCODE_BUTTON_Y -> { kbOpen = true; true }
             // All <-> Owned <-> PS Plus, one step per press
-            android.view.KeyEvent.KEYCODE_BUTTON_L1 -> { src = if (src == "plus") "owned" else "all"; if (src == "owned") gen = "all"; true }
-            android.view.KeyEvent.KEYCODE_BUTTON_R1 -> { src = if (src == "all") "owned" else "plus"; if (src == "owned") gen = "all"; true }
+            android.view.KeyEvent.KEYCODE_BUTTON_L1 -> { src = if (src == "plus") "owned" else "all"; true }
+            android.view.KeyEvent.KEYCODE_BUTTON_R1 -> { src = if (src == "all") "owned" else "plus"; true }
             else -> false
         }
     }) {
@@ -238,7 +256,7 @@ fun LibraryScreen(
                 // be a "Premium" tag on every tile; next to the switch it crowded the header and shortened the search)
                 if (!com.metallic.chiaki.cloudpadui.data.PremiumAccess.blocked) SegTrack {
                     Seg("All", src == "all", modifier = Modifier.focusRequester(allReq)) { src = "all" }
-                    Seg("Owned", src == "owned", modifier = Modifier.focusRequester(ownedReq)) { src = "owned"; gen = "all" }
+                    Seg("Owned", src == "owned", modifier = Modifier.focusRequester(ownedReq)) { src = "owned" }
                     Seg("PS Plus", src == "plus", iconRes = Ic.plus, modifier = Modifier.focusRequester(plusReq)) { src = "plus" }
                 } else {
                     Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0x14FFFFFF)).padding(horizontal = 12.dp, vertical = 7.dp),
@@ -249,17 +267,12 @@ fun LibraryScreen(
                 }
                 Spacer(Modifier.weight(1f))
                 SearchField(query, active = kbOpen, cursor = kbCursor, modifier = Modifier.onFocusChanged { searchFocused = it.hasFocus }.focusRequester(searchReq).focusProperties {
-                    down = if (src != "owned") genReqs[gen] ?: genReqs.getValue("all") else genreDown()
+                    down = genReqs[gen] ?: genReqs.getValue("all")
                 }) { kbOpen = true }
             }
             Spacer(Modifier.height(16.dp))
-            // generation filter: All and PS Plus (owned cloud games are all PS5)
-            // folds away going to Owned and drops back down leaving it, the grid moving with it
-            androidx.compose.animation.AnimatedVisibility(
-                visible = src != "owned",
-                enter = androidx.compose.animation.expandVertically(tween(240, easing = FastOutSlowInEasing), expandFrom = Alignment.Top) + androidx.compose.animation.fadeIn(tween(240)),
-                exit = androidx.compose.animation.shrinkVertically(tween(220, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top) + androidx.compose.animation.fadeOut(tween(160))
-            ) { Column {
+            // platform filter, on every tab (it folded away on Owned, from when owned cloud games were all PS5)
+            Column {
                 SegTrack(rect = true) {
                     // Down from any platform goes to the first genre chip, not the chip that happens to be below it
                     fun genMod(key: String) = Modifier.focusRequester(genReqs.getValue(key)).focusProperties { down = genreDown() }
@@ -269,7 +282,7 @@ fun LibraryScreen(
                     Seg("PS3", gen == "PS3", iconRes = Ic.console("ps3"), modifier = genMod("PS3")) { gen = "PS3" }
                 }
                 Spacer(Modifier.height(12.dp))
-            } }
+            }
             // genre chips (scrollable): every genre the tab's games have, most common first
             // the row clips: 3 dp of each chip's box is room for the selector, 1 dp more around them, 8 dp between chips
             val genreLeftOn by remember { derivedStateOf { genreRowState.firstVisibleItemIndex > 0 || genreRowState.firstVisibleItemScrollOffset > 0 } }

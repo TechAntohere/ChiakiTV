@@ -27,6 +27,7 @@
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
     <application
         android:name="com.metallic.chiaki.ChiakiTvApp"
@@ -66,8 +67,7 @@
             android:name="com.metallic.chiaki.cloudpadui.CloudPadHomeActivity"
             android:exported="true"
             android:launchMode="singleTop"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|uiMode"
-            android:screenOrientation="userLandscape">
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

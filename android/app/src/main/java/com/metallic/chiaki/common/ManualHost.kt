@@ -55,4 +55,43 @@ interface ManualHostDao
 
 	@Update
 	fun update(host: ManualHost): Completable
+
+	@Query("SELECT * FROM manual_host")
+	fun listNow(): List<ManualHost>
+
+	@Insert
+	fun insertNow(host: ManualHost): Long
+
+	@Update
+	fun updateNow(host: ManualHost)
+
+	@Delete
+	fun deleteNow(host: ManualHost)
+}
+
+/** Saves a console that was just linked, in place of its older link. [address]: typed by hand, kept so the console can be
+ *  reached where it isn't found by itself. Without one, an address saved for it earlier stays with it. */
+fun AppDatabase.saveLinked(console: RegisteredHost, address: String? = null): Completable = Completable.fromAction {
+	runInTransaction {
+		val before = registeredHostDao().idsNow(console.serverMac)
+		val entries = manualHostDao().listNow().filter { (it.registeredHost != null && it.registeredHost in before) || it.host == address }
+		registeredHostDao().deleteNow(console.serverMac)
+		val id = registeredHostDao().insertNow(console)
+		if(address == null)
+			entries.forEach { manualHostDao().updateNow(it.copy(registeredHost = id)) }
+		else
+		{
+			entries.forEach { manualHostDao().deleteNow(it) }
+			manualHostDao().insertNow(ManualHost(host = address, registeredHost = id))
+		}
+	}
+}
+
+/** This device forgets the console: its link, and the address typed for it. */
+fun AppDatabase.removeLinked(mac: MacAddress): Completable = Completable.fromAction {
+	runInTransaction {
+		val ids = registeredHostDao().idsNow(mac)
+		manualHostDao().listNow().filter { it.registeredHost != null && it.registeredHost in ids }.forEach { manualHostDao().deleteNow(it) }
+		registeredHostDao().deleteNow(mac)
+	}
 }

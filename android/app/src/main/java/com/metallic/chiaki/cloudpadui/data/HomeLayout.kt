@@ -54,7 +54,7 @@ object HomeLayout {
     fun setClock(p: Preferences, on: Boolean) { p.topBarClock = on; clock = on }
 
     /** Settings > Home: 24-hour time, and AM / PM after the 12-hour time */
-    var clock24h by mutableStateOf(false)
+    var clock24h by mutableStateOf(true)
         private set
     var clockAmPm by mutableStateOf(false)
         private set

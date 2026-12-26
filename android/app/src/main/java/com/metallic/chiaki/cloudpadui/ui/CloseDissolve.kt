@@ -46,8 +46,10 @@ object CloseDissolve {
     /** Suspends while a close dissolve plays, and 300 ms after: Home's reloads after a stream (widgets, recently played,
      *  installed games) wait for it, so their results don't rebuild Home mid-animation (stutters as it started) */
     suspend fun awaitIdle() {
-        if (current == null) return   // nothing playing (e.g. the app just reopened): at once
-        androidx.compose.runtime.snapshotFlow { current == null }.first { it }
+        // (a phone held upright: the fade from black instead)
+        fun idle() = current == null && (!PhoneUi.active || SceneFade.current == null)
+        if (idle()) return   // nothing playing (e.g. the app just reopened): at once
+        androidx.compose.runtime.snapshotFlow { idle() }.first { it }
         kotlinx.coroutines.delay(300)
     }
 
@@ -65,6 +67,15 @@ object CloseDissolve {
         uiHidden = true
         waveReveal = FloatArray(WAVE_BINS)
         current = frame
+        tick = System.nanoTime()
+    }
+
+    /** A stream closed on a phone whose Home will be upright, the picture already faded to black: Home comes up out of it
+     *  ([SceneFadeOverlay]), on its own tab. Called before the stream screen finishes. */
+    fun postUpright() {
+        uiHidden = true; waveReveal = null
+        SceneFade.rise = true
+        SceneFade.current = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.BLACK) }
         tick = System.nanoTime()
     }
 
@@ -364,6 +375,24 @@ internal fun CloseDissolveOverlay() {
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { lowRes?.release() } }
     LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { DissolveBuffers.warm() } }
     val f = CloseDissolve.current ?: return
+    // a phone: only sideways, where Home has its wave. Coming back from a stream Home may still be turning (it was upright
+    // before): black until it has, or, when it stays upright, until it fades into Home
+    val phone = LocalPhone.current
+    val played = remember(f) { booleanArrayOf(false) }
+    if (phone != null && !phone.wide) {
+        LaunchedEffect(f) {
+            if (!played[0]) {
+                kotlinx.coroutines.delay(450)
+                SceneFade.rise = true
+                SceneFade.current = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.BLACK) }
+            } else CloseDissolve.uiHidden = false
+            CloseDissolve.waveReveal = null
+            CloseDissolve.current = null
+        }
+        if (!played[0]) Canvas(Modifier.fillMaxSize()) { drawRect(androidx.compose.ui.graphics.Color.Black) }
+        return
+    }
+    played[0] = true
     // the frame's pixels read off the UI thread (the buffers ready by then); meanwhile the frame shows still, and the
     // animation starts once they're in
     var pixels by remember(f) { mutableStateOf<IntArray?>(null) }
@@ -435,15 +464,22 @@ internal fun CloseDissolveOverlay() {
         val w = size.width; val h = size.height
         // the frame at its own shape (16:9), centred: filling a 16:10 tablet screen stretched it. Bars as the stream had
         val fa = f.width.toFloat() / f.height
-        val fw = if (w / h > fa) h * fa else w
-        val fh = if (w / h > fa) h else w / fa
+        val fitW = if (w / h > fa) h * fa else w
+        val fitH = if (w / h > fa) h else w / fa
+        // a phone is much wider than the picture: broken up between its bars, the picture left both sides of the screen
+        // empty. It grows over them as it pulls in (its top and bottom go off the screen) and breaks up edge to edge
+        val fill = phone != null && w / h > fa * 1.02f
+        val fw = if (fill) w else fitW
+        val fh = if (fill) h else fitH
+        /** the share of the picture's height still on the screen then */
+        val shownH = if (fill) h * fa / w else 1f
         val fx = (w - fw) / 2f; val fy = (h - fh) / 2f
         val cx = w / 2f; val cy = h / 2f
         val dens = density
         // the pixel copy isn't in yet (a frame or two): the frame as it is, still
         if (px == null) {
             drawImage(img, srcOffset = IntOffset.Zero, srcSize = IntSize(f.width, f.height),
-                dstOffset = IntOffset(fx.toInt(), fy.toInt()), dstSize = IntSize(fw.toInt(), fh.toInt()),
+                dstOffset = IntOffset(((w - fitW) / 2f).toInt(), ((h - fitH) / 2f).toInt()), dstSize = IntSize(fitW.toInt(), fitH.toInt()),
                 filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
             return@Canvas
         }
@@ -466,7 +502,7 @@ internal fun CloseDissolveOverlay() {
             st[4] = kotlin.math.max(cw, ch)
             // the colour copy's coordinates (it's smaller than the frame)
             val pw = pxDim[0]; val ph = pxDim[1]
-            val sx = pw / fw; val sy = ph / fh
+            val sx = pw / fw; val sy = ph * shownH / fh; val oy = ph * (1f - shownH) / 2f
             val expand = 0.15f * (1f + BURST_OVERSHOOT)
             // symbols: no scatter, so the pattern stays a clean grid through the break-up (the expansion itself is even)
             val jit = if (SYMBOLS) 0f else 10f * dens
@@ -474,7 +510,7 @@ internal fun CloseDissolveOverlay() {
                 if (p.n >= MAX) break
                 val lx = (c + 0.5f + (rnd.nextFloat() - 0.5f) * jitA) * cw
                 val ly = (r + 0.5f + (rnd.nextFloat() - 0.5f) * jitA) * ch
-                val col = px[min(ph - 1, (ly * sy).toInt().coerceAtLeast(0)) * pw + min(pw - 1, (lx * sx).toInt().coerceAtLeast(0))]
+                val col = px[min(ph - 1, (oy + ly * sy).toInt().coerceAtLeast(0)) * pw + min(pw - 1, (lx * sx).toInt().coerceAtLeast(0))]
                 // where the pulled-in frame had it; the break-up then expands every one evenly from the centre (speed in
                 // proportion to its distance: the same speed for all left a hole in the middle), with a little scatter
                 val gx = cx + (fx + lx - cx) * 0.975f; val gy = cy + (fy + ly - cy) * 0.975f
@@ -496,7 +532,7 @@ internal fun CloseDissolveOverlay() {
             for (q in 0 until extra) {
                 if (p.n >= MAX) break
                 val gx = -rnd.nextFloat() * w * 0.5f; val gy = fy + rnd.nextFloat() * fh
-                val col = px[min(ph - 1, ((gy - fy) * sy).toInt().coerceAtLeast(0)) * pw + min(pw - 1, (rnd.nextFloat() * fw * 0.12f * sx).toInt())]
+                val col = px[min(ph - 1, (oy + (gy - fy) * sy).toInt().coerceAtLeast(0)) * pw + min(pw - 1, (rnd.nextFloat() * fw * 0.12f * sx).toInt())]
                 val k = p.n++
                 p.x[k] = gx; p.y[k] = gy; p.vx[k] = 0f; p.vy[k] = 0f
                 p.age[k] = (FORM_S + HOLD_S + FRONT_S * (gx / w) + rnd.nextFloat() * 0.15f).coerceAtLeast(FORM_S)
@@ -627,7 +663,10 @@ internal fun CloseDissolveOverlay() {
         if (step.outT < pop) {
             val u = step.outT / pop
             val sc = 1f - 0.025f * u * u * u
-            val dw = fw * sc; val dh = fh * sc
+            // growing over the bars is done a little before the break, eased at both ends
+            val g = (u / 0.9f).coerceIn(0f, 1f)
+            val zoom = if (fill) 1f + (w / fitW - 1f) * g * g * (3f - 2f * g) else 1f
+            val dw = fitW * zoom * sc; val dh = fitH * zoom * sc
             drawImage(img, srcOffset = IntOffset.Zero, srcSize = IntSize(f.width, f.height),
                 dstOffset = IntOffset((cx - dw / 2f).toInt(), (cy - dh / 2f).toInt()), dstSize = IntSize(dw.toInt(), dh.toInt()),
                 filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
@@ -676,13 +715,31 @@ private fun addSymbol(batch: SparkBatch, x: Float, y: Float, half: Float, r: Flo
  */
 object SceneFade {
     var current by mutableStateOf<Bitmap?>(null)
+    /** a phone held upright after a stream: black until Home has turned and draws on time, then its content rises out of it */
+    @Volatile var rise = false
 }
 
 @Composable
 internal fun SceneFadeOverlay() {
+    val phone by androidx.compose.runtime.rememberUpdatedState(LocalPhone.current)
     val f = SceneFade.current ?: return
     val a = remember(f) { androidx.compose.animation.core.Animatable(1f) }
     LaunchedEffect(f) {
+        if (SceneFade.rise) {
+            try {
+                kotlinx.coroutines.withTimeoutOrNull(700) { androidx.compose.runtime.snapshotFlow { phone?.wide == false }.first { it } }
+                kotlinx.coroutines.withTimeoutOrNull(500) {
+                    var last = withFrameNanos { it }; var calm = 0
+                    while (calm < 4) { val now = withFrameNanos { it }; calm = if (now - last < 25_000_000L) calm + 1 else 0; last = now }
+                }
+                CloseDissolve.uiHidden = false
+                a.animateTo(0f, androidx.compose.animation.core.tween(520, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+            } finally {
+                SceneFade.rise = false; CloseDissolve.uiHidden = false
+                if (SceneFade.current === f) SceneFade.current = null
+            }
+            return@LaunchedEffect
+        }
         // Home has just been brought back: its first frames are late (~0.1 s on the Mi TV), and the fade lost most of itself
         // to them. The frame holds, as it was on the screen, until two come on time (250 ms at most)
         kotlinx.coroutines.withTimeoutOrNull(250) {

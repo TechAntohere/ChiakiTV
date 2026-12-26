@@ -162,9 +162,9 @@ object TrophyList {
             setWindowAnimations(com.pylux.stream.R.style.PopupFade)
             WindowCompat.setDecorFitsSystemWindows(this, false)
             WindowInsetsControllerCompat(this, decorView).apply {
-                hide(WindowInsetsCompat.Type.systemBars())
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
+            PhoneUi.bars(this)
         }
         d.setCancelable(true)
         if (BlurBackdrop.image == null || activity !is com.metallic.chiaki.cloudpadui.CloudPadHomeActivity) BlurBackdrop.capture(activity)
@@ -199,9 +199,29 @@ private fun TrophyListScreen(t: StreamTrophies, fallback: TrophyTitleSummary?) {
         GameBackdrop(t)
         // no bottom padding: the list runs to the screen's edge, under the fade (cut 36 dp above it, the rows ended
         // in a hard edge where the fade was only partly in)
-        Column(Modifier.fillMaxSize().riseIn().padding(start = 56.dp, end = 56.dp, top = 36.dp)) {
+        Column(Modifier.fillMaxSize().riseIn().then(trophyPad())) {
+            if (LocalPhone.current != null) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PhoneBack()
+                    Text(t.gameTitle, Modifier.weight(1f), style = phoneText(17f, 22f, 500), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    TrophyRing(s.progressPercent, 44.dp)
+                }
+                Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    val name = t.compareName
+                    if (name != null) {
+                        Text("You  $earned/$defined", style = phoneText(14f, 19f, 500))
+                        Text("$name  ${t.theirEarnedTotal}/$defined", style = phoneText(14f, 19f, 500), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    } else {
+                        Text("$earned/$defined", style = phoneText(14f, 19f, 400, Palette.Text2))
+                        listOf(TrophyType.PLATINUM, TrophyType.GOLD, TrophyType.SILVER, TrophyType.BRONZE).forEach { type ->
+                            if (s.definedTrophies.of(type) > 0) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TierCup(type, 20.dp); Text("${s.earnedTrophies.of(type)}/${s.definedTrophies.of(type)}", style = phoneText(13f, 18f, 500)) }
+                        }
+                    }
+                }
+            }
             // header: game, then progress / earned / tiers (PS5 trophy list)
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            else Row(verticalAlignment = Alignment.CenterVertically) {
                 // the whole picture in a square tile, as in the games list: PS4 icons are 16:9 and were cropped to fill it
                 if (t.artUrl != null) Box(Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF26282C)), contentAlignment = Alignment.Center) {
                     AsyncImage(t.artUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
@@ -236,19 +256,19 @@ private fun TrophyListScreen(t: StreamTrophies, fallback: TrophyTitleSummary?) {
                     }
                 }
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(byPhone(18.dp, 10.dp)))
             Text(when {
                 detail != null -> "All trophies: ${trophies.size}"
                 t.unavailable -> "Couldn't load the trophies. Press Back and try again"
                 else -> "Loading trophies…"
-            }, fontSize = 15.sp, color = Palette.Text2)
-            if (t.compareName != null) Row(Modifier.fillMaxWidth().padding(end = 24.dp)) {
+            }, fontSize = byPhone(15.sp, 12.5.sp), color = Palette.Text2, modifier = if (LocalPhone.current != null) Modifier.padding(start = 4.dp) else Modifier)
+            if (t.compareName != null && LocalPhone.current == null) Row(Modifier.fillMaxWidth().padding(end = 24.dp)) {
                 Spacer(Modifier.weight(1f))
                 Text("You", fontSize = 13.sp, color = Palette.Text2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(COMPARE_COL))
                 Text(t.compareName ?: "", fontSize = 13.sp, color = Palette.Text2, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(COMPARE_COL))
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(byPhone(12.dp, 8.dp)))
             // PS5 list scrolling (only near the edges): the TV list's own rule re-centred it on every press, so it was
             // always scrolling and loading rows - the lag
             val listState = androidx.tv.foundation.lazy.list.rememberTvLazyListState()
@@ -284,7 +304,12 @@ private fun TrophyListScreen(t: StreamTrophies, fallback: TrophyTitleSummary?) {
             }
             }
         }
-        if (hasHidden) {
+        if (hasHidden && LocalPhone.current != null) {
+            PhoneTap({ reveal = !reveal }, Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(22.dp, (LocalPhone.current?.bottom ?: 0.dp) + 8.dp)).height(42.dp), corner = 21.dp, align = Alignment.Center) {
+                Box(Modifier.matchParentSize().phoneLift(21.dp, 12.dp).clip(RoundedCornerShape(21.dp)).background(Color(0xF0191A1E)).phoneEdge(21.dp, 1.4f))
+                Text(if (reveal) "Hide hidden trophies" else "Show hidden trophies", Modifier.padding(horizontal = 18.dp), style = phoneText(13.5f, 18f, 500))
+            }
+        } else if (hasHidden) {
             Row(
                 Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = 28.dp)
                     .clip(RoundedCornerShape(10.dp)).background(Color.Black).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -340,6 +365,23 @@ private fun TrophyRow(tr: Trophy, reveal: Boolean, modifier: Modifier,
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f),
             border = ClickableSurfaceDefaults.border(focusedBorder = Border(androidx.compose.foundation.BorderStroke(0.dp, Color.Transparent)))
         ) {
+            if (LocalPhone.current != null) Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(50.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF26282C)), contentAlignment = Alignment.Center) {
+                    if (masked) TierCup(tr.type, 26.dp)
+                    else AsyncImage(icon, tr.name, Modifier.fillMaxSize().alpha(if (tr.earned) 1f else 0.45f), contentScale = ContentScale.Crop)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(if (masked) "Hidden trophy" else tr.name, style = phoneText(14.5f, 20f, 700, if (tr.earned) Palette.Text else Palette.Text2), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (masked) "Its name and description are hidden" else tr.detail, style = phoneText(12.5f, 17f, 400, Color(0xFFD2D5DC)), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TierCup(tr.type, 14.dp)
+                        fun at(ms: Long?) = when { ms == null -> "…"; ms < 0 -> "Locked"; ms > 0 -> shortDate.format(Date(ms)); else -> "Earned" }
+                        val mine = at(if (tr.earned) tr.earnedDateTimeMs ?: 0L else -1L)
+                        Text(if (compare) "You: $mine  ·  Them: ${at(theirs)}" else listOfNotNull(tr.earnedRate?.let { "${"%.1f".format(it)}% of players" }, mine).joinToString("  ·  "),
+                            style = phoneText(11.5f, 16f, 400, Color(0xFFA9AFBD)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            } else
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 // icon: the trophy's own art; locked ones dimmed, masked hidden ones a plain tier cup
                 Box(Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF26282C)), contentAlignment = Alignment.Center) {
@@ -389,7 +431,9 @@ private fun androidx.compose.foundation.layout.BoxScope.GameBackdrop(t: StreamTr
     var loaded by remember(url) { mutableStateOf(false) }
     val shown by androidx.compose.animation.core.animateFloatAsState(if (loaded) 1f else 0f,
         androidx.compose.animation.core.tween(420), label = "trophyBackdrop")
+    // a phone held upright sees a narrow part of it: the one right of the middle, where these pictures have their characters (as on Home)
     AsyncImage(url, null, Modifier.fillMaxSize().graphicsLayer { alpha = shown }, contentScale = ContentScale.Crop,
+        alignment = if (LocalPhone.current?.wide == false) androidx.compose.ui.BiasAlignment(.32f, 0f) else Alignment.Center,
         onSuccess = { loaded = true })
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown }.background(Brush.verticalGradient(
         0f to Color(0xD9060709), 0.35f to Color(0xBF060709), 1f to Color(0xC7060709))))

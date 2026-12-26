@@ -40,6 +40,11 @@ object HomeLightbar {
     private val bridges = HashMap<String, Open>()
     private val rainbows = HashMap<String, ScheduledFuture<*>>()
 
+    /** What each pad (upper-case address) was last given on Home, for its drawing in the menu: 0xRRGGBB, with [RAINBOW] while it cycles. */
+    private val given = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    const val RAINBOW = 1 shl 24
+    fun given(address: String): Int = given[address.uppercase()] ?: 0
+
     /** A stream's engines are running (between their onResume and onPause). A closing stream still counts as active
      *  until its onDestroy, after Home has come back: that used to skip Home's report after every stream. */
     private fun streamOwnsPads(): Boolean = DualSenseFeedbackFanOut.active?.running == true
@@ -89,6 +94,13 @@ object HomeLightbar {
         fun current() = latest[address] == gen && !streamOwnsPads()
         executor.execute {
             stopRainbow(address)
+            if (com.metallic.chiaki.dualsense.DualSenseUsb.address.equals(address, true)) {
+                // on the cable: straight to it. A stream has its own colours there, this one shows once it is over
+                if (latest[address] == gen && com.metallic.chiaki.dualsense.DualSenseUsb.homeLights(address, playerIndex, rgb)) {
+                    given[address.uppercase()] = rgb
+                    return@execute
+                }
+            }
             if (!current()) return@execute
             val b = bridgeFor(app, address)
             try {
@@ -115,6 +127,7 @@ object HomeLightbar {
                 if (streamOwnsPads()) { stopRainbow(address); return@scheduleWithFixedDelay }
                 val hue = ((SystemClock.uptimeMillis() - start) % RAINBOW_PERIOD_MS) * 360f / RAINBOW_PERIOD_MS
                 val rgb = scale(android.graphics.Color.HSVToColor(floatArrayOf(hue, 1f, 1f)) and 0xFFFFFF, pct)
+                if (com.metallic.chiaki.dualsense.DualSenseUsb.homeLights(address, playerIndex, rgb)) { given[address.uppercase()] = rgb or RAINBOW; return@scheduleWithFixedDelay }
                 runCatching { send(bridgeFor(app, address), address, playerIndex, rgb, deadlineMs = 1000L, quiet = true) }
                 bridges[address]?.lastUse = SystemClock.uptimeMillis()
             }, 0L, RAINBOW_TICK_MS, TimeUnit.MILLISECONDS)
@@ -163,6 +176,7 @@ object HomeLightbar {
             )
             val result = bridge.sendOutputReport(report, transportMode = transport)
             if (result.success) {
+                given[address.uppercase()] = if (quiet) rgb or RAINBOW else rgb
                 if (!quiet) Log.w(TAG, "lightbar ${if (rgb == 0) "off" else "#%06X".format(rgb)}, player $playerIndex LED on …${address.takeLast(5)} via ${result.transport}")
                 return true
             }

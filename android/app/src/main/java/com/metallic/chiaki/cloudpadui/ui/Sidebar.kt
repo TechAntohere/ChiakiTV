@@ -1,5 +1,9 @@
 package com.metallic.chiaki.cloudpadui.ui
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.foundation.gestures.detectTapGestures
+import com.metallic.chiaki.common.removeLinked
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -24,6 +28,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -84,7 +89,8 @@ private fun SidebarFocusFrame(
     val glide = LocalGlide.current
     val popup = ActiveGlide.popup
     val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
-    val focused = rowFocused && (if (glide != null) popup == null || popup === glide else windowFocused)
+    // (a phone touched, not driven by a controller: nothing selected)
+    val focused = rowFocused && !PhoneUi.quiet && (if (glide != null) popup == null || popup === glide else windowFocused)
     // focused: on top of its card's dividers, which showed as a dark line across the selected row
     Box(Modifier.fillMaxWidth().zIndex(if (focused) 1f else 0f).drawBehind {
         if (focused) {
@@ -116,6 +122,10 @@ fun androidx.compose.animation.AnimatedVisibilityScope.Sidebar(
     // "Registered consoles" opens its own sidebar page (was the legacy settings screen)
     var consolesOpen by remember { mutableStateOf(false) }
     var remapOpen by remember { mutableStateOf(false) }
+    // a phone: a controller's settings are a page of their own (unfolded in the list they were a lot to scroll through)
+    var padOpen by remember { mutableStateOf<String?>(null) }
+    val pad = padOpen?.let { id -> controllers.firstOrNull { it.menuId() == id } }
+    LaunchedEffect(padOpen, pad == null) { if (padOpen != null && pad == null) padOpen = null }   // it disconnected
     LaunchedEffect(Unit) {
         Settings.item("acc", 2).action = { consolesOpen = true }
         Settings.item("ctl", 0).action = { remapOpen = true }   // was the legacy ControllerRemapActivity
@@ -124,13 +134,13 @@ fun androidx.compose.animation.AnimatedVisibilityScope.Sidebar(
     val first = remember { FocusRequester() }
     LaunchedEffect(shown) {
         if (shown) return@LaunchedEffect
-        openCat = null; consolesOpen = false; remapOpen = false; toast = null
+        openCat = null; consolesOpen = false; remapOpen = false; padOpen = null; toast = null
     }
 
     // a page of the menu has been open: going back, the selection lands on the settings rows, not at the top
     var visited by remember { mutableStateOf(false) }
-    if (openCat != null || consolesOpen || remapOpen) SideEffect { visited = true }
-    LaunchedEffect(openCat, consolesOpen, remapOpen, opens) { runCatching { first.requestFocus() } }
+    if (openCat != null || consolesOpen || remapOpen || pad != null) SideEffect { visited = true }
+    LaunchedEffect(openCat, consolesOpen, remapOpen, pad?.menuId(), opens) { runCatching { first.requestFocus() } }
     // focus that leaves the panel anyway (a focused row removed under it, e.g. a collapsing card) used to land on
     // the screen behind: pull it back to the page's first item
     var panelHasFocus by remember { mutableStateOf(false) }
@@ -142,7 +152,13 @@ fun androidx.compose.animation.AnimatedVisibilityScope.Sidebar(
     val rootView = androidx.compose.ui.platform.LocalView.current
     androidx.compose.runtime.DisposableEffect(seeThrough) { SideSeeThrough.on = seeThrough; onDispose { SideSeeThrough.on = false } }
     // the panel hides what's under it unless it's see-through (the Debug see-through modes, a system blur)
-    val panelOpaque = !seeThrough && !SystemBlur.active
+    val phone = LocalPhone.current
+    // its 12 dp margin too, so it leaves the screen entirely
+    val phoneSlide = if (phone != null) with(androidx.compose.ui.platform.LocalDensity.current) { (maxOf(12.dp, phone.right + 6.dp) + 2.dp).roundToPx() } else 0
+    // over a stream on a phone: a touch of the game's own colour
+    SideTint.Follow(if (stream == null || phone == null) null else if (stream.consoleKind != null) remoteGameArt(stream.consoleKind, stream.artUrl) else stream.artUrl)
+    val panelBg = if (phone != null) SideTint.panel(Color(0xFF141518)) else Palette.Bg
+    val panelOpaque = !seeThrough && !SystemBlur.active && phone == null
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { SideCover.left = Float.POSITIVE_INFINITY } }
     // the panel itself: a focus group, so asking it for focus puts it on whatever item of the page is laid out (the
     // page's first item can be scrolled away and unloaded, and then asking it did nothing - focus stayed behind)
@@ -171,7 +187,7 @@ fun androidx.compose.animation.AnimatedVisibilityScope.Sidebar(
             .tap(onClose)
             .onPreviewKeyEvent { e ->
                 if (e.type == KeyEventType.KeyUp && (e.key == Key.Back || e.key == Key.Escape)) {
-                    if (remapOpen) remapOpen = false else if (consolesOpen) consolesOpen = false else if (openCat != null) openCat = null else onClose()
+                    if (remapOpen) remapOpen = false else if (consolesOpen) consolesOpen = false else if (pad != null) padOpen = null else if (openCat != null) openCat = null else onClose()
                     true
                 } else false
             }
@@ -188,16 +204,24 @@ fun androidx.compose.animation.AnimatedVisibilityScope.Sidebar(
                 // (a panel-only window over a stream: the window's own dim is the scrim)
                 // only left of an opaque panel: the panel covers the rest (a full-screen pass less of dimming under it)
                 .drawBehind {
-                    val c = if (stream != null && SystemBlur.active) Color.Transparent else if (seeThrough) Color(0x55000000) else Color(0x85000000)
+                    val c = if (stream != null && SystemBlur.active && phone == null) Color.Transparent else if (phone != null) Color(0x8C000000) else if (seeThrough) Color(0x55000000) else Color(0x85000000)
                     if (c.alpha > 0f) drawRect(c, size = androidx.compose.ui.geometry.Size(SideCover.right(size.width), size.height))
                 }
         )
         Column(
-            Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(440.dp)
+            // on a phone a rounded window: in the middle held upright, at the right sideways (Home's and the stream's alike)
+            (when {
+                phone == null -> Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(440.dp)
+                stream != null || phone.wide -> Modifier.align(Alignment.CenterEnd).padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = maxOf(12.dp, phone.right + 6.dp)).fillMaxHeight().width(if (com.metallic.chiaki.cloudpadui.data.DebugFlags.narrowMenus) 294.dp else 304.dp)
+                else -> Modifier.align(Alignment.Center).padding(start = 20.dp, end = 20.dp, top = maxOf(76.dp, phone.top + 34.dp), bottom = maxOf(76.dp, phone.bottom + 34.dp)).fillMaxHeight().widthIn(max = 460.dp).fillMaxWidth()
+            })
                 .animateEnterExit(
-                    enter = androidx.compose.animation.slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { it },
-                    exit = androidx.compose.animation.slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { it }
+                    enter = if (phone != null && stream == null && !phone.wide) androidx.compose.animation.fadeIn(tween(220)) + androidx.compose.animation.scaleIn(tween(260, easing = PhoneEase), 0.95f)
+                        else androidx.compose.animation.slideInHorizontally(tween(if (phone != null) 340 else 280, easing = FastOutSlowInEasing)) { it + phoneSlide },
+                    exit = if (phone != null && stream == null && !phone.wide) androidx.compose.animation.fadeOut(tween(180)) + androidx.compose.animation.scaleOut(tween(200, easing = PhoneEase), 0.96f)
+                        else androidx.compose.animation.slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { it + phoneSlide }
                 )
+                .then(if (phone != null) Modifier.phoneLift(28.dp, 24.dp).clip(RoundedCornerShape(28.dp)) else Modifier)
                 // a trap, not just a group: a direction with nothing further that way stays in the panel
                 // blurred: the screen's blurred picture under the panel, lined up with the screen (it stays put while the
                 // panel slides), then the panel's tint
@@ -212,12 +236,12 @@ fun androidx.compose.animation.AnimatedVisibilityScope.Sidebar(
                             filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
                     }
                 }
-                .background(if (frost != null || SystemBlur.active) Palette.Bg.copy(alpha = 0.45f) else if (seeThrough) Palette.Bg.copy(alpha = 0.55f) else Palette.Bg).tap { }.onFocusChanged { panelHasFocus = it.hasFocus }.focusRequester(panel).focusTrap()
+                .background(if (frost != null || SystemBlur.active) Palette.Bg.copy(alpha = 0.45f) else if (seeThrough) Palette.Bg.copy(alpha = 0.55f) else panelBg).then(if (phone != null) Modifier.phoneEdge(28.dp, 1.4f) else Modifier).tap { }.onFocusChanged { panelHasFocus = it.hasFocus }.focusRequester(panel).focusTrap()
         ) {
-            Box(Modifier.weight(1f)) {
+            SideMenuText(phone?.wide == true) { Box(Modifier.weight(1f)) {
                 val cat = openCat
-                val page: Any = if (remapOpen) "remap" else if (consolesOpen) "consoles" else cat?.id ?: "root"
-                val depth = if (remapOpen || consolesOpen) 2 else if (cat != null) 1 else 0
+                val page: Any = if (remapOpen) "remap" else if (consolesOpen) "consoles" else if (pad != null) "pad" else cat?.id ?: "root"
+                val depth = if (remapOpen || consolesOpen) 2 else if (cat != null || pad != null) 1 else 0
                 val lastDepth = remember { intArrayOf(-1) }
                 MenuPage(page, back = depth < lastDepth[0], animate = lastDepth[0] != -1, modifier = Modifier.fillMaxSize()) {
                     // the remap / consoles pages first: opened from the root page (the controller card's Remap buttons) no
@@ -225,20 +249,23 @@ fun androidx.compose.animation.AnimatedVisibilityScope.Sidebar(
                     if (remapOpen) RemapPage(first, controllers, onBack = { remapOpen = false }, onToast = { toast = it })
                     else if (consolesOpen) ConsolesPage(first, onBack = { consolesOpen = false }, onToast = { toast = it },
                         onAddConsole = { onClose(); com.metallic.chiaki.cloudpadui.data.ConsoleDiscovery.requestAddConsole = true })
-                    else if (cat == null) RootPage(first, controllers, psnAvatarUrl, onCat = { openCat = it }, onToast = { toast = it }, onAddAccount = onAddAccount, onAssign = onAssign, stream = stream, shown = shown, startAtTop = !visited)
+                    else if (pad != null) PadPage(pad, first, onBack = { padOpen = null }, onToast = { toast = it })
+                    else if (cat == null) RootPage(first, controllers, psnAvatarUrl, onCat = { openCat = it }, onPad = if (phone != null) ({ padOpen = it.menuId() }) else null, onToast = { toast = it }, onAddAccount = onAddAccount, onAssign = onAssign, stream = stream, shown = shown, startAtTop = !visited)
                     else SubPage(cat, first, onBack = { openCat = null }, onToast = { toast = it })
                 }
                 SideEffect { lastDepth[0] = depth }
                 // the Friends buddy, over the stream menu's first page
-                if (stream != null) FriendsBuddy(stream, active = page == "root" && shown, modifier = Modifier.matchParentSize())
+                // (not on a phone: the narrow bar has no room for its hops)
+                if (stream != null && phone == null) FriendsBuddy(stream, active = page == "root" && shown, modifier = Modifier.matchParentSize())
 
                 // the list dissolves into the panel's bottom edge: a taller, eased fade over rows that now scroll to the edge
                 // (32 dp over a 20 dp clipped strip left the rows looking cut off)
                 Box(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(96.dp)
+                    // (a phone's: right to the edge, solid just above it. It stopped 1 dp short and the rows showed through there)
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(if (phone != null) 56.dp else 96.dp)
                         .background(Brush.verticalGradient(
-                            0f to Palette.Bg.copy(alpha = 0f), 0.35f to Palette.Bg.copy(alpha = 0.25f),
-                            0.65f to Palette.Bg.copy(alpha = 0.7f), 0.85f to Palette.Bg.copy(alpha = 0.93f), 1f to Palette.Bg
+                            0f to panelBg.copy(alpha = 0f), 0.35f to panelBg.copy(alpha = 0.25f),
+                            0.65f to panelBg.copy(alpha = 0.7f), 0.85f to panelBg.copy(alpha = 0.93f), (if (phone != null) 0.94f else 1f) to panelBg
                         ))
                 )
 
@@ -255,8 +282,21 @@ fun androidx.compose.animation.AnimatedVisibilityScope.Sidebar(
                         Text(shownToast[0] ?: "", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.W500)
                     }
                 }
-            }
+            } }
         }
+    }
+}
+
+/** The menu's text a little smaller in a phone's narrow sideways menu (Home's and the stream's). */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun SideMenuText(narrow: Boolean, content: @Composable () -> Unit) {
+    val t = MaterialTheme.typography
+    val small = remember(t, narrow) { if (!narrow) t else t.copy(titleMedium = t.titleMedium.copy(fontSize = 14.sp, lineHeight = 18.sp),
+        bodyMedium = t.bodyMedium.copy(fontSize = 12.5.sp), bodySmall = t.bodySmall.copy(fontSize = 10.5.sp, lineHeight = 14.sp)) }
+    val base = androidx.tv.material3.LocalTextStyle.current
+    MaterialTheme(colorScheme = MaterialTheme.colorScheme, shapes = MaterialTheme.shapes, typography = small) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.tv.material3.LocalTextStyle provides base, content = content)
     }
 }
 
@@ -300,6 +340,7 @@ private fun MenuClock() {
     }
     val fmt = com.metallic.chiaki.cloudpadui.data.HomeLayout
     val time = remember(now, fmt.clock24h, fmt.clockAmPm) { fmt.clockText(now) }
+    val phone = LocalPhone.current != null
     // exactly Home's top bar clock: the time only (a date under it broke the bar's line), 24 sp, the same weight
     // (Debug "Preview: clock weight"), centred on the buttons' line by the row
     val weight = when (com.metallic.chiaki.cloudpadui.data.DebugFlags.clockWeight) {
@@ -307,7 +348,8 @@ private fun MenuClock() {
     }
     // centred on the buttons' midline: Android's font padding (extra space above the text) sat the digits low next to them
     // 12 dp in from the bar's right end (4 sat it too close to the panel's edge)
-    Text(time, fontSize = 24.sp, fontWeight = weight, color = Palette.Text, maxLines = 1, modifier = Modifier.padding(end = 12.dp),
+    Text(time, fontSize = byPhone(24.sp, 22.sp), fontWeight = if (phone) FontWeight.W500 else weight, color = Palette.Text, maxLines = 1,
+        modifier = if (phone) Modifier.padding(start = 8.dp) else Modifier.padding(end = 12.dp),
         style = androidx.compose.ui.text.TextStyle(
             platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
             lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
@@ -318,20 +360,23 @@ private fun MenuClock() {
 /* ---------------- root page ---------------- */
 
 @Composable
-private fun RootPage(first: FocusRequester, controllers: List<ControllerUi>, psnAvatarUrl: String, onCat: (SCat) -> Unit, onToast: (String) -> Unit,
+private fun RootPage(first: FocusRequester, controllers: List<ControllerUi>, psnAvatarUrl: String, onCat: (SCat) -> Unit, onPad: ((ControllerUi) -> Unit)?, onToast: (String) -> Unit,
                      onAddAccount: () -> Unit, onAssign: (ControllerUi) -> Unit, stream: StreamMenu? = null, shown: Boolean = true,
                      startAtTop: Boolean = false) {
     // a kept menu, hidden: back to the top for the next open
+    val onPhone = LocalPhone.current != null
     val listState = androidx.tv.foundation.lazy.list.rememberTvLazyListState()
     LaunchedEffect(shown) { if (!shown) runCatching { listState.scrollToItem(0) } }
     TvLazyColumn(
         state = listState,
+        // a phone held sideways is low: a selected row goes to its middle, so the first card leaves the top bar in view
+        pivotOffsets = if (onPhone) androidx.tv.foundation.PivotOffsets(0.5f, 0.5f) else androidx.tv.foundation.PivotOffsets(),
         // the rows scroll right to the panel's bottom edge (under the fade) instead of being clipped by a hard edge
         // 20 dp above it; the bottom padding lets the last row rise clear of the fade
         // 28 dp above the top bar (it hugged the panel's top edge at 20)
         // the side margin inside the list (not around it): a list clips at its edges, and the selector ring sits 5 dp
         // outside a row
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 72.dp),
+        contentPadding = byPhone(PaddingValues(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 72.dp), PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 34.dp)),
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -359,27 +404,33 @@ private fun RootPage(first: FocusRequester, controllers: List<ControllerUi>, psn
             // the game's own screens (PS Now PS4: Saved data): full cards, the Close / Trophies cards' 100 dp
             stream.gameActions.forEach { a -> item { Box(cardGap) { GameActionCard(a) } } }
         }
+        // on a phone the stream's picture comes before the controllers
+        val picture: androidx.tv.foundation.lazy.list.TvLazyListScope.() -> Unit = {
+            if (stream != null && stream.picture.isNotEmpty()) {
+                item { SectionTitle("Stream") }
+                item {
+                    Column(Modifier.sideCardLook()) {
+                        PictureQuality(stream.picture, onToast)
+                        stream.audio3d?.let { Divider1(); SettingRow(it, onToast) }
+                        stream.overlay?.let { Divider1(); SettingRow(it, onToast) }
+                        stream.touchControls.forEach { Divider1(); SettingRow(it, onToast) }
+                    }
+                }
+            }
+        }
+        if (onPhone) picture()
         item { SectionTitle("Controllers") }
         if (controllers.isEmpty()) item {
             Text("No game controllers connected", color = Palette.Text2, modifier = Modifier.padding(14.dp))
         }
         itemsIndexed(controllers) { i, p ->
             ControllerCard(p, defaultOpen = i == 0 && stream == null,
-                modifier = if (i == 0 && stream == null) Modifier.focusRequester(first) else Modifier, onToast = onToast)
+                modifier = if (i == 0 && stream == null) Modifier.focusRequester(first) else Modifier, onToast = onToast, onOpen = onPad?.let { open -> { open(p) } })
         }
-        if (stream != null && stream.picture.isNotEmpty()) {
-            item { SectionTitle("Stream") }
-            item {
-                Column(Modifier.clip(RoundedCornerShape(16.dp)).background(sideCard())) {
-                    PictureQuality(stream.picture, onToast)
-                    stream.audio3d?.let { Divider1(); SettingRow(it, onToast) }
-                    stream.overlay?.let { Divider1(); SettingRow(it, onToast) }
-                }
-            }
-        }
+        if (!onPhone) picture()
         item { SectionTitle("Settings") }
         item {
-            Column(Modifier.clip(RoundedCornerShape(16.dp))) {
+            Column(Modifier.sideRowsLook()) {
                 // "Controller audio" (speaker / headphone volume, mic) lives in each expanded controller card; "While
                 // streaming" (overlay) is in the stream sidebar itself
                 // "pic" held only adaptive frame pacing (+ reset): always off now, the vsync / frame-timeline pacer is better
@@ -440,7 +491,7 @@ private fun Header(
 
     // online friends for the badge and the Friends menu (Home's widget loads them; the stream menu reuses that list)
     val online = HomeWidgetData.friends?.filter { it.isOnline }.orEmpty()
-    Column(Modifier.bringIntoViewRequester(headerView).padding(bottom = 4.dp)) {
+    Column(Modifier.bringIntoViewRequester(headerView).padding(bottom = byPhone(4.dp, 0.dp))) {
         // the top bar, the same on Home and in the stream menu: the picture (widens to the name, opens the accounts) and
         // Friends (widens to its name, opens voice chat and who's online; a green badge counts who's online while it's
         // closed), the clock on the right
@@ -451,7 +502,10 @@ private fun Header(
             val density = androidx.compose.ui.platform.LocalDensity.current
             val base = androidx.tv.material3.LocalTextStyle.current
             val clockOn = com.metallic.chiaki.cloudpadui.data.HomeLayout.clock
-            val friendsFits = remember(mainName, maxWidth, clockOn, density) {
+            val phone = LocalPhone.current != null
+            // held upright the phone's status bar has the time already: the two buttons start the line instead
+            val upright = LocalPhone.current?.wide == false
+            val friendsFits = !phone && remember(mainName, maxWidth, clockOn, density) {
                 fun w(t: String, size: Int, weight: FontWeight) = with(density) {
                     measurer.measure(t, base.copy(fontSize = size.sp, fontWeight = weight), maxLines = 1).size.width.toDp()
                 }
@@ -460,10 +514,12 @@ private fun Header(
                 val clock = if (clockOn) w("00:00", 24, FontWeight.W600) + 12.dp + 10.dp else 0.dp
                 8.dp + name + 10.dp + friends + 10.dp + clock + 6.dp <= maxWidth
             }
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 12.dp),
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = byPhone(4.dp, 2.dp), bottom = byPhone(12.dp, 2.dp)),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val clock = com.metallic.chiaki.cloudpadui.data.HomeLayout.clock
+                if (phone && !upright) { if (clock) MenuClock(); Spacer(Modifier.weight(1f)) }
                 // the picture always shows the name (a lone round picture left the bar looking empty); pressing it opens the accounts
-                TopChip(expanded = true, label = mainName, badge = null, modifier = first,
+                TopChip(expanded = !phone || (upright && !inStream), label = mainName, badge = null, modifier = first,
                     onClick = { menuOpen = !menuOpen; if (menuOpen) friendsOpen = false },
                     // always showing the name, it read as a label: the chevron says it opens (and flips while open)
                     trailing = {
@@ -471,12 +527,12 @@ private fun Header(
                             tint = Palette.Text2)
                     }) {
                     // 38 dp inside the 48 dp button, the name beside it: filling it, the selector ring sat on the photo
-                    Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) {
-                        Avatar(mainAvatar, mainName, 40.dp)
+                    Box(Modifier.size(topChipHeight()), contentAlignment = Alignment.Center) {
+                        Avatar(mainAvatar, mainName, byPhone(40.dp, if (upright) 38.dp else 36.dp))
                         // your status (Appear as) on the picture's bottom right, ringed in the chip's colour; kept inside
                         // the round button (it clips)
                         // 8 dp, centred on the picture's edge (it covered too much of the photo, sitting inside it at 10 dp)
-                        Box(Modifier.align(Alignment.TopStart).offset(x = 32.9.dp, y = 32.9.dp).size(11.dp).clip(RoundedCornerShape(50))
+                        Box(Modifier.align(Alignment.TopStart).offset(x = byPhone(32.9.dp, if (upright) 28.4.dp else 26.8.dp), y = byPhone(32.9.dp, if (upright) 28.4.dp else 26.8.dp)).size(11.dp).clip(RoundedCornerShape(50))
                             .background(Palette.Card).padding(1.5.dp), contentAlignment = Alignment.Center) {
                             // the icons keep a margin on their 24-grid: drawn at 15 dp so the status fills the 8 dp dot
                             PresenceIcon(OnlineStatus.current, Modifier.requiredSize(15.dp))
@@ -486,11 +542,11 @@ private fun Header(
                 TopChip(expanded = friendsOpen && friendsFits, label = "Friends", badge = online.size.takeIf { it > 0 && !friendsOpen },
                     onClick = { friendsOpen = !friendsOpen; if (friendsOpen) menuOpen = false }) {
                     // drawn (not the vector): in the stream menu its back face jumps out as the buddy (FriendsBuddy)
-                    FriendsIcon(Modifier.size(21.dp), Palette.Text)
+                    FriendsIcon(Modifier.size(byPhone(21.dp, if (upright) 19.dp else 18.dp)), Palette.Text)
                 }
-                Spacer(Modifier.weight(1f))
+                if (!phone || upright) Spacer(Modifier.weight(1f))
                 // where the clock starts: the Friends buddy's hops along the bar stop short of it
-                if (com.metallic.chiaki.cloudpadui.data.HomeLayout.clock) {
+                if (clock && !phone) {
                     DisposableEffect(Unit) { onDispose { BuddyStage.clockLeft = null } }
                     Box(Modifier.onGloballyPositioned { BuddyStage.clockLeft = it.boundsInRoot().left }) { MenuClock() }
                 }
@@ -503,7 +559,7 @@ private fun Header(
                 val party = com.metallic.chiaki.cloudpadui.data.PartyVoice
                 if (party.inParty) {
                     SectionTitle("Party")
-                    Column(Modifier.padding(top = 10.dp).clip(RoundedCornerShape(16.dp))) {
+                    Column(Modifier.padding(top = 10.dp).sideRowsLook()) {
                         val n = party.members.size.coerceAtLeast(1)
                         // the voice status is information, not a button: no chevron, not focusable
                         StatusRow(when (party.status) {
@@ -542,7 +598,7 @@ private fun Header(
                 if (!party.inParty && party.invites.isNotEmpty()) {
                     val ctx = androidx.compose.ui.platform.LocalContext.current
                     SectionTitle("Party invitations")
-                    Column(Modifier.padding(top = 10.dp).clip(RoundedCornerShape(16.dp))) {
+                    Column(Modifier.padding(top = 10.dp).sideRowsLook()) {
                         party.invites.forEachIndexed { i, inv ->
                             GoRow("Join ${inv.fromName}'s party", Ic.friends) { onToast("Joining ${inv.fromName}'s party..."); party.joinInvite(ctx, inv, onToast) }
                             Divider1()
@@ -555,7 +611,7 @@ private fun Header(
                 SectionTitle("Online")
                 if (online.isEmpty()) Text("No friends online", style = MaterialTheme.typography.bodySmall, color = Palette.Text2,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
-                else Column(Modifier.padding(top = 10.dp).clip(RoundedCornerShape(16.dp))) {
+                else Column(Modifier.padding(top = 10.dp).sideRowsLook()) {
                     online.forEachIndexed { i, f ->
                         FriendRow(f, onToast, mainName, mainAvatar)
                         if (i < online.size - 1) Divider1()
@@ -567,7 +623,7 @@ private fun Header(
                 val mic = remember { Settings.cats.flatMap { it.items }.firstOrNull { it.title == "Microphone" } }
                 if (mic != null) {
                     SectionTitle("Audio input")
-                    Column(Modifier.padding(top = 10.dp).clip(RoundedCornerShape(16.dp))) {
+                    Column(Modifier.padding(top = 10.dp).sideRowsLook()) {
                         ToggleRow(mic, com.pylux.stream.R.drawable.ic_microphone)
                         // switched on: Android's permission, if it was never given (nothing asked for it, so the switch did nothing)
                         val micOn = mic.v == 1
@@ -600,24 +656,25 @@ private fun Header(
             Column(Modifier.foldingRows(menuOpen)) {
                 // how friends see you (the PS App's Online status): opens its choices beside it, like Input
                 SectionTitle("Online status")
-                Column(Modifier.padding(top = 10.dp).clip(RoundedCornerShape(16.dp))) { AppearAsRow(onToast) }
+                Column(Modifier.padding(top = 10.dp).sideRowsLook()) { AppearAsRow(onToast) }
                 Spacer(Modifier.height(10.dp))
                 SectionTitle("Accounts")
-                Column(Modifier.padding(top = 10.dp).clip(RoundedCornerShape(16.dp))) {
+                Column(Modifier.padding(top = 10.dp).sideRowsLook()) {
                     Accounts.accounts.forEach { a ->
                         // profiles: tapping another saved account switches to it (own consoles, cloud games, PS Plus)
-                        AccountRow(a.onlineId, a.avatarUrl, if (Accounts.isMain(a)) "Current profile" else "Tap to switch profile") {
+                        AccountRow(a.onlineId, a.avatarUrl, if (Accounts.isMain(a)) "Current profile" else "Tap to switch, hold to remove",
+                            onHold = if (Accounts.isMain(a)) null else ({ (headerContext as? android.app.Activity)?.let { act -> confirmAccountRemoval(act, a) } })) {
                             if (!Accounts.isMain(a)) (headerContext as? android.app.Activity)?.let { act -> confirmProfileSwitch(act, a) }
                         }
                         Divider1()
                     }
-                    AccountRow("Add account", "", "Sign in with a QR code", plus = true, onClick = onAddAccount)
+                    AccountRow("Add account", "", if (PhoneUi.active) "Sign in with PS App" else "Sign in with a QR code", plus = true, onClick = onAddAccount)
                 }
                 // which controller plays as whom: a Home thing (mid-stream, players swap controllers in their hands)
                 if (controllers.isNotEmpty() && !inStream) {
                     Spacer(Modifier.height(10.dp))
                     SectionTitle("Assign controllers")
-                    Column(Modifier.padding(top = 10.dp).clip(RoundedCornerShape(16.dp))) {
+                    Column(Modifier.padding(top = 10.dp).sideRowsLook()) {
                         controllers.forEachIndexed { i, p ->
                             val who = Accounts.accountFor(p.descriptor)?.onlineId ?: "Unassigned"
                             AssignRow(p, who) { onAssign(p) }
@@ -630,6 +687,10 @@ private fun Header(
     }
 }
 
+/** The picture and Friends buttons: on a phone held upright a little bigger, the narrow sideways menu's stay small. */
+@Composable
+private fun topChipHeight() = byPhone(50.dp, if (LocalPhone.current?.wide == false) 44.dp else 42.dp)
+
 /** A round top bar button (48 dp, the menu's header): [leading] sits in the circle; while [expanded] it widens to show [label]. [badge]: a
  *  green count on its bottom right, hidden while it's open. */
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -638,28 +699,30 @@ private fun TopChip(expanded: Boolean, label: String, badge: Int?, onClick: () -
                     modifier: Modifier = Modifier,
                     trailing: (@Composable () -> Unit)? = null, leading: @Composable () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val h = topChipHeight()
+    val upright = LocalPhone.current?.wide == false
     val shownBadge = remember { intArrayOf(0) }
     if (badge != null) shownBadge[0] = badge
     Box {
         Surface(
             onClick = onClick,
-            modifier = modifier.height(50.dp).tap(onClick).onFocusChanged { focused = it.isFocused },
+            modifier = modifier.height(h).then(if (LocalPhone.current != null) Modifier.sideCardLook(h / 2) else Modifier).tap(onClick).onFocusChanged { focused = it.isFocused },
             shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
-            colors = fadeSurfaceColors(focused, containerColor = sideCard(), focusedContainerColor = Color(0xFF26272C),
+            colors = fadeSurfaceColors(focused, containerColor = sideCard(), focusedContainerColor = SideTint.card(Color(0xFF26272C)),
                 contentColor = Palette.Text, focusedContentColor = Palette.Text),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(50.dp).clip(RoundedCornerShape(50)), contentAlignment = Alignment.Center) { leading() }
+                Box(Modifier.size(h).clip(RoundedCornerShape(50)), contentAlignment = Alignment.Center) { leading() }
                 androidx.compose.animation.AnimatedVisibility(
                     visible = expanded,
                     enter = androidx.compose.animation.expandHorizontally(tween(280)) + androidx.compose.animation.fadeIn(tween(220)),
                     exit = androidx.compose.animation.shrinkHorizontally(tween(240)) + androidx.compose.animation.fadeOut(tween(160))
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, fontSize = 15.sp, fontWeight = FontWeight.W500, color = Palette.Text, maxLines = 1,
+                        Text(label, fontSize = byPhone(15.sp, if (upright) 13.5.sp else 13.sp), fontWeight = FontWeight.W500, color = Palette.Text, maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(start = 5.dp, end = if (trailing != null) 6.dp else 16.dp).widthIn(max = 150.dp))
+                            modifier = Modifier.padding(start = 5.dp, end = if (trailing != null) 6.dp else 16.dp).widthIn(max = byPhone(150.dp, if (LocalPhone.current?.wide == false) 160.dp else 112.dp)))
                         if (trailing != null) Box(Modifier.padding(end = 14.dp)) { trailing() }
                     }
                 }
@@ -668,7 +731,7 @@ private fun TopChip(expanded: Boolean, label: String, badge: Int?, onClick: () -
         // 15 dp (was 19) on the button's corner, and gone while it's selected: the selector's ring ran right over it
         androidx.compose.animation.AnimatedVisibility(
             visible = badge != null && !expanded && !focused,
-            modifier = Modifier.align(Alignment.TopStart).offset(x = 33.dp, y = 33.dp),
+            modifier = Modifier.align(Alignment.TopStart).offset(x = byPhone(33.dp, if (upright) 29.3.dp else 28.dp), y = byPhone(33.dp, if (upright) 29.3.dp else 28.dp)),
             enter = androidx.compose.animation.fadeIn(tween(180)) + androidx.compose.animation.scaleIn(tween(220), initialScale = 0.6f),
             exit = androidx.compose.animation.fadeOut(tween(140))
         ) {
@@ -678,7 +741,7 @@ private fun TopChip(expanded: Boolean, label: String, badge: Int?, onClick: () -
                 Text("${shownBadge[0]}", fontSize = 8.sp, letterSpacing = 0.sp, fontWeight = FontWeight.W700, color = Color(0xFF08200F))
             }
         }
-        PsFocusRing(focused, 25.dp, inset = 0.dp, outset = 5.dp)
+        PsFocusRing(focused, h / 2, inset = 0.dp, outset = 5.dp)
     }
 }
 
@@ -738,6 +801,11 @@ private fun popupOffset(width: androidx.compose.ui.unit.Dp, gap: Int): androidx.
     val d = androidx.compose.ui.platform.LocalDensity.current
     val pad = with(d) { PopupPad.roundToPx() }
     val menuInset = with(d) { 16.dp.roundToPx() }
+    // a phone has no room beside its menu: over the row, at the menu's right, just under the row's top
+    LocalPhone.current?.let { p ->
+        val rowW = if (p.wide) 352.dp else minOf(p.w - 40.dp, 460.dp) - 28.dp
+        return androidx.compose.ui.unit.IntOffset(with(d) { (rowW - width - PopupPad).roundToPx() }, with(d) { 40.dp.roundToPx() })
+    }
     return androidx.compose.ui.unit.IntOffset(-(with(d) { width.roundToPx() } + gap + menuInset + pad), -pad)
 }
 
@@ -1101,13 +1169,13 @@ private fun Avatar(url: String, name: String, size: androidx.compose.ui.unit.Dp)
 @Composable
 private fun AccountRow(name: String, avatar: String, sub: String, plus: Boolean = false,
                        /** an icon before [sub]: the console a friend is playing on (in place of the word "Playing") */
-                       subIcon: Int? = null, onClick: () -> Unit) {
+                       subIcon: Int? = null, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
     SidebarFocusFrame(16.dp) { focusModifier ->
         Surface(
             onClick = onClick,
-            modifier = focusModifier.fillMaxWidth().tap(onClick),
+            modifier = focusModifier.fillMaxWidth().then(if (onHold != null) Modifier.tapOrHold(onClick, onHold) else Modifier.tap(onClick)),
             shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(0.dp)),
-            colors = fadeSurfaceColors(LocalFrameFocused.current, containerColor = sideCard(), focusedContainerColor = Color(0xFF26272C), contentColor = Palette.Text, focusedContentColor = Palette.Text),
+            colors = fadeSurfaceColors(LocalFrameFocused.current, containerColor = sideCard(), focusedContainerColor = SideTint.card(Color(0xFF26272C)), contentColor = Palette.Text, focusedContentColor = Palette.Text),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f)
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1136,7 +1204,7 @@ private fun AssignRow(controller: ControllerUi, user: String, onClick: () -> Uni
             onClick = onClick,
             modifier = focusModifier.fillMaxWidth().tap(onClick),
             shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(0.dp)),
-            colors = fadeSurfaceColors(LocalFrameFocused.current, containerColor = sideCard(), focusedContainerColor = Color(0xFF26272C), contentColor = Palette.Text, focusedContentColor = Palette.Text),
+            colors = fadeSurfaceColors(LocalFrameFocused.current, containerColor = sideCard(), focusedContainerColor = SideTint.card(Color(0xFF26272C)), contentColor = Palette.Text, focusedContentColor = Palette.Text),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f)
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1183,7 +1251,7 @@ private fun CatRow(c: SCat, onClick: () -> Unit, modifier: Modifier = Modifier) 
             modifier = focusModifier.then(modifier).fillMaxWidth().tap(onClick),
             // rectangle: the card's own clip rounds the outer corners; per-row rounding notched the edges
             shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(0.dp)),
-            colors = ClickableSurfaceDefaults.colors(containerColor = sideCard(), focusedContainerColor = Palette.Card, contentColor = Palette.Text, focusedContentColor = Palette.Text),
+            colors = ClickableSurfaceDefaults.colors(containerColor = sideCard(), focusedContainerColor = SideTint.card(Palette.Card), contentColor = Palette.Text, focusedContentColor = Palette.Text),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f),
             border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(0.dp, Color.Transparent)))
         ) {
@@ -1210,24 +1278,26 @@ private fun CatRow(c: SCat, onClick: () -> Unit, modifier: Modifier = Modifier) 
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun ControllerCard(p: ControllerUi, defaultOpen: Boolean, modifier: Modifier = Modifier, onToast: (String) -> Unit) {
-    var open by remember { mutableStateOf(defaultOpen) }
+private fun ControllerCard(p: ControllerUi, defaultOpen: Boolean, modifier: Modifier = Modifier, onToast: (String) -> Unit,
+                           /** a phone: opens its page instead of unfolding */ onOpen: (() -> Unit)? = null) {
+    var open by remember { mutableStateOf(defaultOpen && onOpen == null) }
     // after a press opens / collapses the card the selector stays on its header (collapsing took the rows the
     // selector could move into away mid-animation, and focus dropped out of the menu)
     val header = remember { FocusRequester() }
     var toggles by remember { mutableIntStateOf(0) }
     LaunchedEffect(toggles) { if (toggles > 0) runCatching { header.requestFocus() } }
+    fun press() { if (onOpen != null) onOpen() else { open = !open; toggles++ } }
     val full = (p.pct ?: 0) >= 100
     val ring = batteryColour(p)
     val chev by animateFloatAsState(if (open) 90f else 0f, tween(250), label = "chev")
 
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(sideCard())) {
+    Column(Modifier.fillMaxWidth().sideCardLook()) {
         SidebarFocusFrame(16.dp, modifier) { focusModifier ->
             Surface(
-                onClick = { open = !open; toggles++ },
-                modifier = focusModifier.focusRequester(header).fillMaxWidth().tap { open = !open; toggles++ },
+                onClick = { press() },
+                modifier = focusModifier.focusRequester(header).fillMaxWidth().tap { press() },
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(16.dp)),
-                colors = ClickableSurfaceDefaults.colors(containerColor = sideCard(), focusedContainerColor = Palette.Card),
+                colors = ClickableSurfaceDefaults.colors(containerColor = sideCard(), focusedContainerColor = SideTint.card(Palette.Card)),
                 scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f),
                 border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(0.dp, Color.Transparent)))
             ) {
@@ -1236,7 +1306,7 @@ private fun ControllerCard(p: ControllerUi, defaultOpen: Boolean, modifier: Modi
                     Column(Modifier.weight(1f)) {
                         Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 2)
                         val battery = p.pct?.let { "$it%" } ?: "Battery unknown"
-                        val status = when { p.charging && full -> "Charged"; p.charging -> "Charging · $battery"; p.low -> "Low · $battery"; else -> battery }
+                        val status = when { p.wired -> if (p.charging && (p.pct ?: 100) < 80) "Charging · $battery" else battery; p.charging && full -> "Charged"; p.charging -> "Charging · $battery"; p.low -> "Low · $battery"; else -> battery }
                         Text(listOfNotNull(p.colorName, "Player ${p.player}").joinToString(" · ") + (p.psn?.let { " · $it" } ?: "") + " · $status" + (p.detail?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodySmall, color = Palette.Text2, maxLines = 2)
                     }
                     Icon(painterResource(Ic.chevronRight), null, Modifier.size(16.dp).rotate(chev), tint = Palette.Text2)
@@ -1246,21 +1316,56 @@ private fun ControllerCard(p: ControllerUi, defaultOpen: Boolean, modifier: Modi
         AnimatedVisibility(open) {
             // rows edge to edge like the Settings cards: the focus outline is drawn on a row's own edges, and the old
             // 4 dp side padding + 6 dp under the last row left it short of the card on the sides and at the bottom
-            Column(Modifier.foldingRows(open)) {
-                ToggleRow(Settings.vibration, Ic.ctlVibration)
-                Divider1()
-                ToggleRow(Settings.triggerEffects, Ic.ctlTrigger)
-                HomeLightbarRows(p)
-                Divider1()
-                // this controller's own volumes (they were one shared pair for every pad)
-                PadVolumeRows(p)
-                Divider1()
-                GoRow("Remap buttons", Ic.ctlRemap) {
-                    RemapHooks.openFor = p.descriptor
-                    Settings.item("ctl", 0).action?.invoke() ?: onToast("Opens \"Remap buttons\"")
+            Column(Modifier.foldingRows(open)) { PadRows(p, onToast) }
+        }
+    }
+}
+/** Which controller a page of the menu is about: it stays the same one while the list is read again. */
+private fun ControllerUi.menuId() = descriptor.ifBlank { "device $deviceId" }
+
+/** A controller's settings, as rows of a card. */
+@Composable
+private fun PadRows(p: ControllerUi, onToast: (String) -> Unit) {
+    ToggleRow(Settings.vibration, Ic.ctlVibration)
+    Divider1()
+    ToggleRow(Settings.triggerEffects, Ic.ctlTrigger)
+    HomeLightbarRows(p)
+    Divider1()
+    // this controller's own volumes (they were one shared pair for every pad)
+    PadVolumeRows(p)
+    Divider1()
+    GoRow("Remap buttons", Ic.ctlRemap) {
+        RemapHooks.openFor = p.descriptor
+        Settings.item("ctl", 0).action?.invoke() ?: onToast("Opens \"Remap buttons\"")
+    }
+}
+
+/** A phone's page for one controller: what its card unfolds elsewhere. */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun PadPage(p: ControllerUi, first: FocusRequester, onBack: () -> Unit, onToast: (String) -> Unit) {
+    TvLazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 72.dp), modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // a DualSense: its drawing on top, in its own colour
+        if (p.name.startsWith("DualSense")) item {
+            Box(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    PadFront(p, Modifier.width(188.dp).aspectRatio(625f / 440f))
+                    Text(p.name, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                    Text(listOfNotNull(p.colorName, "Player ${p.player}", p.pct?.let { "$it%" }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Palette.Text2, maxLines = 1)
+                }
+                Box(Modifier.align(Alignment.TopStart)) { BackBtn(first, onBack) }
+            }
+        } else item {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+                BackBtn(first, onBack)
+                Column(Modifier.weight(1f)) {
+                    Text(p.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(listOfNotNull(p.colorName, "Player ${p.player}", p.pct?.let { "$it%" }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Palette.Text2, maxLines = 1)
                 }
             }
         }
+        item { Column(Modifier.sideRowsLook()) { PadRows(p, onToast) } }
     }
 }
 
@@ -1289,6 +1394,12 @@ private val HOME_LIGHTBAR = listOf(
     LightbarChoice("Rainbow", LIGHTBAR_RAINBOW, LIGHTBAR_RAINBOW),
 )
 
+/** How a Home colour looks on the pad: a choice's dot instead of the values sent for it (see [LightbarChoice]). [rgb]: full bright. */
+internal fun homeLightbarLook(rgb: Int): Int {
+    fun near(a: Int, b: Int) = (0..16 step 8).all { kotlin.math.abs((a shr it and 0xFF) - (b shr it and 0xFF)) <= 6 }
+    return HOME_LIGHTBAR.firstOrNull { it.pad > 0 && near(it.pad, rgb) }?.dot ?: rgb
+}
+
 /**
  * "Lightbar on Home": this DualSense's lightbar outside a stream. Selecting it lists Off, the colours and Custom beside
  * it, the current one checked (as Appear as); Custom opens the on-screen keyboard on the screen's left for a hex colour,
@@ -1300,8 +1411,8 @@ private val HOME_LIGHTBAR = listOf(
 private fun HomeLightbarRows(p: ControllerUi) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { com.metallic.chiaki.common.Preferences(ctx) }
-    val address = remember(p.deviceId) {
-        android.view.InputDevice.getDevice(p.deviceId)
+    val address = remember(p.deviceId, p.wired) {
+        com.metallic.chiaki.dualsense.DualSenseUsb.addressOf(p.deviceId) ?: android.view.InputDevice.getDevice(p.deviceId)
             ?.takeIf { com.metallic.chiaki.stream.DualSenseAddresses.isDualSense(it) }
             ?.let { com.metallic.chiaki.stream.DualSenseAddresses.of(ctx, it) }
     } ?: return
@@ -1354,7 +1465,7 @@ private fun HomeLightbarRows(p: ControllerUi) {
     Divider1()
     Box(Modifier.onGloballyPositioned { rowY = it.positionInWindow().y.toInt() }) {
         // opens only (a press arriving twice, or as it closed, flipped it straight back shut); picking or Back closes it
-        GoRow("Lightbar on Home  ·  $label", Ic.ctlLightbar) { open = true }
+        GoRow("${byPhone("Lightbar on Home", "Lightbar")}  ·  $label", Ic.ctlLightbar) { open = true }
         SidePopup(open,
             offset = androidx.compose.ui.unit.IntOffset(base.x, maxOf(edge - rowY, minOf(base.y, windowH - edge - listH - rowY))),
             onDismissRequest = { open = false },
@@ -1384,7 +1495,7 @@ private fun HomeLightbarRows(p: ControllerUi) {
     // the brightness only while the lightbar is lit
     if (on) {
         Divider1()
-        SliderRow(brightness, Ic.ctlBrightness)
+        SliderRow(brightness, Ic.ctlBrightness, "Brightness")
     }
     if (editing) HexColourEntry(
         initial = if (pick == customIndex) hex.drop(1) else "",
@@ -1485,9 +1596,13 @@ private fun hexFieldText(value: String, cursor: Int): androidx.compose.ui.text.A
         }
     }
 
-/** Ring colour of a pad's battery: blue while charging (not yet full), red when low, green otherwise. */
+/** Ring colour of a pad's battery: blue on a cable (full or not, whatever the pad says of charging) or while charging, red
+ *  when low, green otherwise. */
 internal fun batteryColour(p: ControllerUi): Color =
-    when { p.charging && (p.pct ?: 0) < 100 -> Palette.Plus; p.low -> Palette.Red; else -> Palette.Green }
+    when { p.wired || p.charging && (p.pct ?: 0) < 100 -> Palette.Charging; p.low -> Palette.Red; else -> Palette.Green }
+
+/** A pad's battery in a word. */
+internal fun batteryShort(p: ControllerUi): String = p.pct?.let { "$it%" } ?: "?"
 
 /** Pads (device ids: a reconnect is a new one) whose ring has filled up once already. */
 private val ringsFilled = mutableSetOf<Int>()
@@ -1504,15 +1619,26 @@ internal fun BatteryRing(p: ControllerUi, ring: Color) {
         level.animateTo(target, tween(if (first) 1100 else 600, easing = FastOutSlowInEasing))
     }
     val colour by androidx.compose.animation.animateColorAsState(ring, tween(600), label = "batteryColour")
+    // how it's connected, on the ring's lower right: the badge has a gap cut around it, whatever is behind the ring
+    val link = if (p.wired) com.pylux.stream.R.drawable.ic_conn_usb else if (p.wireless) com.pylux.stream.R.drawable.ic_conn_bluetooth else null
     Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize().then(if (link == null) Modifier else
+            Modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen })) {
             val sw = 2.4.dp.toPx(); val pad = sw / 2
             val arcSize = Size(size.width - sw, size.height - sw)
             drawArc(Color(0x1FFFFFFF), -90f, 360f, false, style = Stroke(sw), topLeft = Offset(pad, pad), size = arcSize)
             if (level.value > 0f)
                 drawArc(colour, -90f, 360f * level.value, false, style = Stroke(sw, cap = StrokeCap.Round), topLeft = Offset(pad, pad), size = arcSize)
+            if (link != null) {
+                val at = Offset(size.width - 11.dp.toPx(), size.height - 11.dp.toPx())
+                drawCircle(Color.Black, 13.5.dp.toPx(), at, blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
+                drawCircle(Color(0xFF33363F), 11.dp.toPx(), at)
+            }
         }
         Icon(painterResource(if (p.edge) Ic.dualsenseEdge else Ic.dualsense), null, Modifier.size(34.dp), tint = Color(0xFFECEEF2))
+        if (link != null) Box(Modifier.align(Alignment.BottomEnd).size(22.dp), contentAlignment = Alignment.Center) {
+            Icon(painterResource(link), if (p.wired) "USB" else "Bluetooth", Modifier.size(13.dp), tint = Color(0xFFECEEF2))
+        }
     }
 }
 
@@ -1538,13 +1664,15 @@ private fun Swatch(color: Color, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun SubPage(cat: SCat, first: FocusRequester, onBack: () -> Unit, onToast: (String) -> Unit) {
     val keys = cat.items.filter { it.kind == "keys" }
-    // touch-screen features (motion via the device's gyro, on-screen controls, touchpad, touch haptics) are hidden
-    val hiddenControls = setOf("Motion", "On-screen controls", "Touchpad only", "Customise on-screen controls", "Touch haptics")
+    // the touch-screen features show on a phone only; two of them belong to the older on-screen controls it doesn't use
+    val hiddenControls = setOf("Touchpad only", "Customise on-screen controls") +
+        if (PhoneUi.active) emptySet() else setOf("Phone gyro", "On-screen controls", "Controls layout", "Touch haptics")
     // cloud: Sony sends 720p / 1080p as H.264 SDR whatever is asked (tested 2026-10-17: HEVC + HDR requested at 1080p
     // -> H.264 SDR), and 1440p / 4K as HEVC anyway: "Prefer HEVC" is gone, "HDR" only shows at 1440p / 4K
     val libRes = Settings.item("lib", 0).v
     val rows = cat.items.filter { it.kind != "keys" && !(cat.id == "ctl" && it.title in hiddenControls) &&
-        !(cat.id == "lib" && it.title == "Prefer HEVC") }
+        !(cat.id == "lib" && it.title == "Prefer HEVC") &&
+        !(cat.id == "home" && PhoneUi.active && it.title == "Recently Played") }   // a phone has no such widget
         .let { all -> if (cat.id == "rp") all.sortedByDescending { it.title == "Mode" } else all }   // Mode on top
     // HDR stays in the list and drops down / folds away as 1440p / 4K is picked or left (it popped in and out)
     val hdrShown = libRes > 1
@@ -1568,7 +1696,7 @@ private fun SubPage(cat: SCat, first: FocusRequester, onBack: () -> Unit, onToas
             item { SectionTitle("PS4 · PS3  ·  Game Catalog") }
             catalog.note?.let { n -> item { Text(n, style = MaterialTheme.typography.bodySmall, color = Palette.Text2, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) } }
             item {
-                Column(Modifier.clip(RoundedCornerShape(16.dp))) {
+                Column(Modifier.sideRowsLook()) {
                     catalog.items.forEachIndexed { i, row -> if (i > 0) Divider1(); SettingRow(row, onToast) }
                 }
             }
@@ -1576,7 +1704,7 @@ private fun SubPage(cat: SCat, first: FocusRequester, onBack: () -> Unit, onToas
         if (cat.id == "lib") item { SectionTitle("PS5  ·  Game Library") }
         cat.note?.let { item { Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.Text2, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) } }
         item {
-            Column(Modifier.clip(RoundedCornerShape(16.dp))) {
+            Column(Modifier.sideRowsLook()) {
                 rows.forEachIndexed { i, it ->
                     if (cat.id == "lib" && it.title == "HDR") {
                         AnimatedVisibility(
@@ -1593,7 +1721,7 @@ private fun SubPage(cat: SCat, first: FocusRequester, onBack: () -> Unit, onToas
         if (keys.isNotEmpty()) {
             item { SectionTitle("Controller shortcuts") }
             item {
-                Column(Modifier.clip(RoundedCornerShape(16.dp))) {
+                Column(Modifier.sideRowsLook()) {
                     keys.forEachIndexed { i, it -> KeysRow(it); if (i < keys.size - 1) Divider1() }
                 }
             }
@@ -1628,12 +1756,55 @@ private fun SettingRow(it: SItem, onToast: (String) -> Unit, child: Boolean = fa
         Text(locked, style = MaterialTheme.typography.bodyMedium, color = Palette.Text2)
     } else when (it.kind) {
         "tg" -> RowShell(it, keyAdjust = { d -> it.cycle(d) }, onClick = { it.cycle(1) }, child = child) { Toggle(it.v == 1) }
-        "choice" -> RowShell(it, keyAdjust = { d -> it.cycle(d) }, onClick = { it.cycle(1) }, child = child) { ChoiceValue(it.valueText) }
+        "choice" -> if (LocalPhone.current != null) ChoiceList(it, child) else RowShell(it, keyAdjust = { d -> it.cycle(d) }, onClick = { it.cycle(1) }, child = child) { ChoiceValue(it.valueText) }
         "range" -> RowShell(it, keyAdjust = { d -> it.cycle(d) }, onClick = { it.cycle(1) }, child = child, slider = true) { RangeValue(it) }
         "info" -> RowShell(it, keyAdjust = {}, onClick = { it.action?.invoke() }, clickable = it.action != null) { if (it.value.isNotBlank()) Text(it.value, style = MaterialTheme.typography.bodySmall, color = Palette.Text2) }
         else -> RowShell(it, keyAdjust = {}, onClick = { it.action?.invoke() ?: onToast("Opens \"${it.title}\"") }, child = child) {
             if (it.value.isNotBlank()) Text(it.value, style = MaterialTheme.typography.bodySmall, color = Palette.Text2)
             Icon(painterResource(Ic.chevronRight), null, Modifier.size(14.dp), tint = Palette.Text2)
+        }
+    }
+}
+
+/** A phone's option row: the value it's on, and pressing it opens the options underneath (left and right through them is a
+ *  controller's way, stepping through with a finger meant a tap for each). Picking one sets it and closes the list. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun ChoiceList(it: SItem, child: Boolean) {
+    // (by its name: the stream menu makes its rows anew while it's open)
+    var open by remember(it.title) { mutableStateOf(false) }
+    val chev by animateFloatAsState(if (open) 270f else 90f, tween(220), label = "choicechev")
+    val row = remember { FocusRequester() }
+    Box(Modifier.focusRequester(row).focusGroup()) {
+        RowShell(it, keyAdjust = { d -> it.cycle(d) }, onClick = { open = !open }, child = child) {
+            Text(it.valueText, style = MaterialTheme.typography.bodyMedium, color = Palette.Text2, maxLines = 1)
+            Icon(painterResource(Ic.chevronRight), null, Modifier.size(14.dp).rotate(chev), tint = Palette.Text2)
+        }
+    }
+    AnimatedVisibility(
+        open,
+        enter = androidx.compose.animation.expandVertically(tween(220), expandFrom = Alignment.Top) + androidx.compose.animation.fadeIn(tween(220)),
+        exit = androidx.compose.animation.shrinkVertically(tween(200), shrinkTowards = Alignment.Top) + androidx.compose.animation.fadeOut(tween(160))
+    ) {
+        // a darker box of their own inside the card, a line between each two
+        val box = RoundedCornerShape(12.dp)
+        Column(Modifier.foldingRows(open).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+            .background(Color(0x47000000), box).border(1.dp, Color(0x14FFFFFF), box)) {
+            it.options.forEachIndexed { i, name ->
+                val on = i == it.v
+                if (i > 0) Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(1.dp).background(Color(0x17FFFFFF)))
+                PhoneTap({
+                    // with a controller the selector goes back to the row first: its option is about to fold away
+                    if (!PhoneUi.touching) runCatching { row.requestFocus() }
+                    it.pick(i); open = false
+                }, Modifier.fillMaxWidth().height(50.dp), corner = 12.dp, enabled = open, label = if (on) "$name, selected" else name) {
+                    Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.W400,
+                            color = if (on) Palette.Text else Palette.Text2, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        if (on) Icon(painterResource(Ic.checkCircle), null, Modifier.size(17.dp), tint = Palette.Text)
+                    }
+                }
+            }
         }
     }
 }
@@ -1720,7 +1891,7 @@ private fun RowShell(it: SItem, keyAdjust: (Int) -> Unit, onClick: () -> Unit, c
                 } else false
             },
             shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(0.dp)),
-            colors = fadeSurfaceColors(LocalFrameFocused.current, containerColor = sideCard(), focusedContainerColor = Color(0xFF26272C), contentColor = Palette.Text, focusedContentColor = Palette.Text),
+            colors = fadeSurfaceColors(LocalFrameFocused.current, containerColor = sideCard(), focusedContainerColor = SideTint.card(Color(0xFF26272C)), contentColor = Palette.Text, focusedContentColor = Palette.Text),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f)
         ) {
             androidx.compose.runtime.CompositionLocalProvider(LocalSliderRaised provides raised, LocalSliderSliding provides sliding) {
@@ -1851,8 +2022,9 @@ private fun glyphChar(g: String?): String = when (g) {
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun SliderRow(item: SItem, icon: Int? = null) {
-    val title = item.title
+private fun SliderRow(item: SItem, icon: Int? = null, /** a shorter name, for a phone's narrower menu */ short: String = item.title) {
+    val title = byPhone(item.title, short)
+    val track = byPhone(140.dp, 80.dp)
     val v = item.v
     var raised by remember { mutableStateOf(false) }
     var sliding by remember { mutableStateOf(false) }
@@ -1860,13 +2032,13 @@ private fun SliderRow(item: SItem, icon: Int? = null) {
     Surface(
         onClick = { raised = true; item.cycle(1) },
         modifier = focusModifier.fillMaxWidth().tap { raised = true; item.cycle(1) }
-            .slide(item, 140.dp, { 0..100 }) { on -> raised = on; sliding = on }.onFocusChanged { if (!it.isFocused) raised = false }.onPreviewKeyEvent { e ->
+            .slide(item, track, { 0..100 }) { on -> raised = on; sliding = on }.onFocusChanged { if (!it.isFocused) raised = false }.onPreviewKeyEvent { e ->
             if (e.type == KeyEventType.KeyDown && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight)) {
                 raised = true; item.cycle(if (e.key == Key.DirectionRight) 1 else -1); true
             } else false
         },
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(0.dp)),
-        colors = fadeSurfaceColors(LocalFrameFocused.current, containerColor = sideCard(), focusedContainerColor = Color(0xFF26272C), contentColor = Palette.Text, focusedContentColor = Palette.Text),
+        colors = fadeSurfaceColors(LocalFrameFocused.current, containerColor = sideCard(), focusedContainerColor = SideTint.card(Color(0xFF26272C)), contentColor = Palette.Text, focusedContentColor = Palette.Text),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f)
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1875,7 +2047,7 @@ private fun SliderRow(item: SItem, icon: Int? = null) {
             // the value too, as the Settings sliders show it (RangeValue): the track alone gave no number
             Text(item.valueText, style = MaterialTheme.typography.bodySmall, color = Palette.Text2, modifier = Modifier.padding(end = 10.dp))
             Box(Modifier.height(28.dp).tapTrack(item) { 0..100 }, contentAlignment = Alignment.Center) {
-                SliderTrack((v / 100f).coerceIn(0f, 1f), 140.dp, raised, sliding)
+                SliderTrack((v / 100f).coerceIn(0f, 1f), track, raised, sliding)
             }
         }
     }
@@ -1891,7 +2063,7 @@ private fun SwitchRow(title: String, icon: Int? = null, on: Boolean, extra: (@Co
         onClick = onToggle,
         modifier = focusModifier.fillMaxWidth().tap(onToggle),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(0.dp)),
-        colors = fadeSurfaceColors(LocalFrameFocused.current, containerColor = sideCard(), focusedContainerColor = Color(0xFF26272C), contentColor = Palette.Text, focusedContentColor = Palette.Text),
+        colors = fadeSurfaceColors(LocalFrameFocused.current, containerColor = sideCard(), focusedContainerColor = SideTint.card(Color(0xFF26272C)), contentColor = Palette.Text, focusedContentColor = Palette.Text),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f)
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1954,7 +2126,7 @@ private fun ToggleRow(item: SItem, icon: Int? = null) {
         onClick = { item.cycle(1) },
         modifier = focusModifier.fillMaxWidth().tap { item.cycle(1) },
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(0.dp)),
-        colors = fadeSurfaceColors(LocalFrameFocused.current, containerColor = sideCard(), focusedContainerColor = Color(0xFF26272C), contentColor = Palette.Text, focusedContentColor = Palette.Text),
+        colors = fadeSurfaceColors(LocalFrameFocused.current, containerColor = sideCard(), focusedContainerColor = SideTint.card(Color(0xFF26272C)), contentColor = Palette.Text, focusedContentColor = Palette.Text),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f)
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1980,7 +2152,7 @@ internal fun GoRow(title: String, icon: Int? = null, leading: (@Composable () ->
         onClick = onClick,
         modifier = focusModifier.fillMaxWidth().tap(onClick),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(0.dp)),
-        colors = fadeSurfaceColors(LocalFrameFocused.current, containerColor = sideCard(), focusedContainerColor = Color(0xFF26272C), contentColor = Palette.Text, focusedContentColor = Palette.Text),
+        colors = fadeSurfaceColors(LocalFrameFocused.current, containerColor = sideCard(), focusedContainerColor = SideTint.card(Color(0xFF26272C)), contentColor = Palette.Text, focusedContentColor = Palette.Text),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f)
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = if (tall) 64.dp else 52.dp)
@@ -2036,6 +2208,8 @@ class StreamMenu(
     val audio3d: SItem? = null,
     /** Performance overlay (Off / Minimal / Detailed): its own row next to Picture quality */
     val overlay: SItem? = null,
+    /** a phone: the on-screen controller, on or off */
+    val touchControls: List<SItem> = emptyList(),
     /** cloud games: the game's trophies, a card right under the Close card */
     val trophies: StreamTrophies? = null,
     /** cloud games: the game's own screens the server won't open from the PS button (PS Now PS4: saved data), one
@@ -2052,17 +2226,17 @@ class StreamMenu(
 private fun GameActionCard(a: SItem) {
     val run = { a.action?.invoke(); Unit }
     var focused by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(sideCard())) {
+    Column(Modifier.fillMaxWidth().sideCardLook()) {
         SidebarFocusFrame(16.dp) { focusModifier ->
             Surface(
                 onClick = run,
                 modifier = focusModifier.fillMaxWidth().tap(run).onFocusChanged { focused = it.isFocused },
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(16.dp)),
-                colors = ClickableSurfaceDefaults.colors(containerColor = sideCard(), focusedContainerColor = Palette.Card),
+                colors = ClickableSurfaceDefaults.colors(containerColor = sideCard(), focusedContainerColor = SideTint.card(Palette.Card)),
                 scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f),
                 border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(0.dp, Color.Transparent)))
             ) {
-                Row(Modifier.fillMaxWidth().height(100.dp).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(byPhone(100.dp, 82.dp)).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(a.title, style = MaterialTheme.typography.titleMedium)
                         a.sub?.let {
@@ -2073,7 +2247,7 @@ private fun GameActionCard(a: SItem) {
                     val icon = a.icon
                     if (icon != null)
                         // same place, size and dimming as the Close card's console icon
-                        Icon(painterResource(icon), null, Modifier.padding(start = 12.dp, end = 28.dp).size(56.dp),
+                        Icon(painterResource(icon), null, Modifier.padding(start = 12.dp, end = byPhone(28.dp, 14.dp)).size(56.dp),
                             tint = if (focused) Palette.Text else Palette.Text.copy(alpha = 0.3f))
                     else
                         Icon(painterResource(Ic.chevronRight), null, Modifier.padding(start = 12.dp, end = 18.dp).size(16.dp), tint = Palette.Text2)
@@ -2089,20 +2263,21 @@ private fun GameActionCard(a: SItem) {
 @Composable
 private fun TrophiesCard(t: StreamTrophies) {
     val d = t.detail
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(sideCard())) {
+    Column(Modifier.fillMaxWidth().sideCardLook()) {
         SidebarFocusFrame(16.dp) { focusModifier ->
             Surface(
                 onClick = { if (d != null) t.onOpen() },
                 modifier = focusModifier.fillMaxWidth().tap { if (d != null) t.onOpen() },
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(16.dp)),
-                colors = ClickableSurfaceDefaults.colors(containerColor = sideCard(), focusedContainerColor = Palette.Card),
+                colors = ClickableSurfaceDefaults.colors(containerColor = sideCard(), focusedContainerColor = SideTint.card(Palette.Card)),
                 scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f),
                 border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(0.dp, Color.Transparent)))
             ) {
                 // the PS5 game hub's trophy card: earned count per tier on top, "Trophies", earned / total with the
                 // percentage on the right, and a thin progress line along the bottom - 100 dp like the other cards
-                Column(
-                    Modifier.fillMaxWidth().height(100.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                if (LocalPhone.current != null) PhoneTrophies(d?.summary)
+                else Column(
+                    Modifier.fillMaxWidth().height(byPhone(100.dp, 82.dp)).padding(horizontal = byPhone(16.dp, 18.dp), vertical = byPhone(12.dp, 9.dp)),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     val s = d?.summary
@@ -2110,7 +2285,7 @@ private fun TrophiesCard(t: StreamTrophies) {
                         listOf(com.metallic.chiaki.trophy.model.TrophyType.PLATINUM, com.metallic.chiaki.trophy.model.TrophyType.GOLD,
                             com.metallic.chiaki.trophy.model.TrophyType.SILVER, com.metallic.chiaki.trophy.model.TrophyType.BRONZE).forEach { type ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                TierCup(type, 20.dp)
+                                TierCup(type, byPhone(20.dp, 16.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(if (s == null) "–" else "${s.earnedTrophies.of(type)}",
                                     style = MaterialTheme.typography.bodySmall, color = Palette.Text2)
@@ -2118,19 +2293,43 @@ private fun TrophiesCard(t: StreamTrophies) {
                         }
                     }
                     Column {
-                        Text("Trophies", style = MaterialTheme.typography.titleMedium)
+                        Text("Trophies", style = if (LocalPhone.current != null) MaterialTheme.typography.titleMedium.copy(lineHeight = 19.sp) else MaterialTheme.typography.titleMedium)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(if (s == null) "Loading…" else "${s.earnedTrophies.total}/${s.definedTrophies.total}",
                                 style = MaterialTheme.typography.bodySmall, color = Palette.Text2, modifier = Modifier.weight(1f))
                             if (s != null) Text("${s.progressPercent}%", style = MaterialTheme.typography.bodySmall, color = Palette.Text)
                         }
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(byPhone(6.dp, 4.dp)))
                         Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(Color(0x2EFFFFFF))) {
                             if (s != null && s.progressPercent > 0)
                                 Box(Modifier.fillMaxWidth(s.progressPercent.coerceIn(0, 100) / 100f).fillMaxHeight()
                                     .clip(RoundedCornerShape(50)).background(Color.White))
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** The trophies card on a phone, as tall as the others: the title with how many and the percentage, then the four cups evenly
+ *  across the card. */
+@Composable
+private fun PhoneTrophies(s: com.metallic.chiaki.trophy.model.TrophyTitleSummary?) {
+    Column(Modifier.fillMaxWidth().height(82.dp).padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Trophies", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(if (s == null) "Loading…" else "${s.earnedTrophies.total} of ${s.definedTrophies.total}",
+                style = MaterialTheme.typography.bodySmall, color = Palette.Text2)
+            if (s != null) Text("${s.progressPercent}%", style = MaterialTheme.typography.bodySmall, color = Palette.Text, modifier = Modifier.padding(start = 10.dp))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            listOf(com.metallic.chiaki.trophy.model.TrophyType.PLATINUM, com.metallic.chiaki.trophy.model.TrophyType.GOLD,
+                com.metallic.chiaki.trophy.model.TrophyType.SILVER, com.metallic.chiaki.trophy.model.TrophyType.BRONZE).forEach { type ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TierCup(type, 20.dp)
+                    Text(if (s == null) "–" else "${s.earnedTrophies.of(type)}", style = MaterialTheme.typography.bodySmall, color = Palette.Text2,
+                        modifier = Modifier.padding(start = 6.dp))
                 }
             }
         }
@@ -2184,20 +2383,20 @@ private fun CloseStreamCard(m: StreamMenu, modifier: Modifier = Modifier) {
     DisposableEffect(Unit) { onDispose { BuddyStage.card = null; BuddyStage.cardFocused = false } }
     SideEffect { BuddyStage.cardFocused = focused }
     Column(Modifier.fillMaxWidth().onGloballyPositioned { BuddyStage.card = it.boundsInRoot() }
-        .clip(RoundedCornerShape(16.dp)).background(sideCard())) {
+        .sideCardLook()) {
         SidebarFocusFrame(16.dp, modifier) { focusModifier ->
             Surface(
                 onClick = m.onCloseStream,
                 modifier = focusModifier.fillMaxWidth().tap(m.onCloseStream)
                     .onFocusChanged { focused = it.isFocused },
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(16.dp)),
-                colors = ClickableSurfaceDefaults.colors(containerColor = sideCard(), focusedContainerColor = Palette.Card),
+                colors = ClickableSurfaceDefaults.colors(containerColor = sideCard(), focusedContainerColor = SideTint.card(Palette.Card)),
                 scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f),
                 border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(0.dp, Color.Transparent)))
             ) {
                 // every card in the menu shares one height, 100 dp (the controller card's header: 64 dp ring + 18 dp
                 // padding): 92 felt thin, 116 oversized next to the others
-                Box(Modifier.fillMaxWidth().height(100.dp)) {
+                Box(Modifier.fillMaxWidth().height(byPhone(100.dp, 82.dp))) {
                     if (m.consoleKind != null) {
                         // Remote Play: the same art as a cloud game's, but faint and behind the console's icon
                         val art = remoteGameArt(m.consoleKind, m.artUrl)
@@ -2211,7 +2410,7 @@ private fun CloseStreamCard(m: StreamMenu, modifier: Modifier = Modifier) {
                                 null, contentScale = ContentScale.Crop,
                                 alignment = androidx.compose.ui.BiasAlignment(horizontalBias = 0f, verticalBias = -0.6f),
                                 onSuccess = { loaded = true },
-                                modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(330.dp)
+                                modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(byPhone(330.dp, 230.dp))
                                     .graphicsLayer {
                                         alpha = strength * shown
                                         compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
@@ -2221,7 +2420,7 @@ private fun CloseStreamCard(m: StreamMenu, modifier: Modifier = Modifier) {
                         }
                         Icon(painterResource(Ic.console(m.consoleKind)), null,
                             // 48 dp: 56 outweighed the "Close stream" text next to it, 40 read as too small
-                            Modifier.align(Alignment.CenterEnd).padding(end = 28.dp).size(48.dp),
+                            Modifier.align(Alignment.CenterEnd).padding(end = byPhone(28.dp, 18.dp)).size(48.dp),
                             tint = if (focused) Palette.Text else Palette.Text.copy(alpha = 0.3f))
                     } else if (m.artUrl != null) {
                         val model = remember(m.artUrl) {
@@ -2236,7 +2435,7 @@ private fun CloseStreamCard(m: StreamMenu, modifier: Modifier = Modifier) {
                             alignment = androidx.compose.ui.BiasAlignment(horizontalBias = 0f, verticalBias = -0.6f),
                             // the art itself fades out toward its left edge (a mask, not a shade laid over it, so no
                             // hard edge shows through); it covers most of the card, the text keeps a soft shadow
-                            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(330.dp)
+                            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(byPhone(330.dp, 230.dp))
                                 .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                                 .drawWithContent {
                                     drawContent()
@@ -2244,7 +2443,7 @@ private fun CloseStreamCard(m: StreamMenu, modifier: Modifier = Modifier) {
                                 }
                         )
                     }
-                    Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 18.dp).widthIn(max = 260.dp)) {
+                    Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 18.dp).widthIn(max = byPhone(260.dp, 200.dp))) {
                         val readable = androidx.compose.ui.graphics.Shadow(Color(0xCC000000), blurRadius = 10f)
                         Text("Close stream", style = MaterialTheme.typography.titleMedium.copy(shadow = readable))
                         Text(m.title, style = MaterialTheme.typography.bodySmall.copy(shadow = readable), color = Palette.Text2, maxLines = 1,
@@ -2263,11 +2462,11 @@ private fun CloseStreamCard(m: StreamMenu, modifier: Modifier = Modifier) {
 @Composable
 private fun ConsolesPage(first: FocusRequester, onBack: () -> Unit, onToast: (String) -> Unit, onAddConsole: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val dao = remember { com.metallic.chiaki.common.getDatabase(context).registeredHostDao() }
+    val db = remember { com.metallic.chiaki.common.getDatabase(context) }
     var reload by remember { mutableIntStateOf(0) }
     val hosts by produceState(initialValue = emptyList<com.metallic.chiaki.common.RegisteredHost>(), reload) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { dao.getAll().blockingFirst() }.getOrDefault(emptyList())
+            runCatching { db.registeredHostDao().getAll().blockingFirst() }.getOrDefault(emptyList())
         }
     }
     var armed by remember { mutableStateOf<String?>(null) }   // MAC of the console whose Remove was pressed once
@@ -2293,21 +2492,22 @@ private fun ConsolesPage(first: FocusRequester, onBack: () -> Unit, onToast: (St
         items(hosts) { h ->
             val mac = h.serverMac.toString()
             val isArmed = armed == mac
+            val press: () -> Unit = {
+                if (armed != mac) armed = mac
+                else scope.launch {
+                    val gone = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { db.removeLinked(h.serverMac).blockingAwait() }.isSuccess
+                    }
+                    armed = null; reload++
+                    onToast(if (gone) "${h.serverNickname ?: "Console"} removed" else "Couldn't remove it. Try again")
+                }
+            }
             SidebarFocusFrame(16.dp) { focusModifier ->
                 Surface(
-                    onClick = {
-                        if (!isArmed) armed = mac
-                        else scope.launch {
-                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                runCatching { dao.deleteByMac(h.serverMac).blockingAwait() }
-                            }
-                            armed = null; reload++
-                            onToast("${h.serverNickname ?: "Console"} removed")
-                        }
-                    },
-                    modifier = focusModifier.fillMaxWidth().onFocusChanged { if (!it.isFocused && isArmed) armed = null },
+                    onClick = press,
+                    modifier = focusModifier.fillMaxWidth().tap(press).onFocusChanged { if (!it.isFocused && isArmed) armed = null },
                     shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(16.dp)),
-                    colors = ClickableSurfaceDefaults.colors(containerColor = sideCard(), focusedContainerColor = Palette.Card,
+                    colors = ClickableSurfaceDefaults.colors(containerColor = sideCard(), focusedContainerColor = SideTint.card(Palette.Card),
                         contentColor = Palette.Text, focusedContentColor = Palette.Text),
                     scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f)
                 ) {
@@ -2324,7 +2524,7 @@ private fun ConsolesPage(first: FocusRequester, onBack: () -> Unit, onToast: (St
         }
         item { Spacer(Modifier.height(6.dp)) }
         item {
-            Column(Modifier.clip(RoundedCornerShape(16.dp))) { GoRow("Add a console", onClick = onAddConsole) }
+            Column(Modifier.sideRowsLook()) { GoRow("Add a console", onClick = onAddConsole) }
         }
     }
 }
@@ -2351,7 +2551,7 @@ private fun PadVolumeRows(p: ControllerUi) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { com.metallic.chiaki.common.Preferences(ctx) }
     val address = remember(p.deviceId) {
-        android.view.InputDevice.getDevice(p.deviceId)?.let { com.metallic.chiaki.stream.DualSenseAddresses.of(ctx, it) }
+        com.metallic.chiaki.stream.DualSenseAddresses.ofId(ctx, p.deviceId)
     }
     // 0 is "speaker off": silent, and for Player 1 the console sends its audio as to headphones (plain stereo)
     val speaker = remember(address) {
@@ -2366,11 +2566,11 @@ private fun PadVolumeRows(p: ControllerUi) {
                 com.metallic.chiaki.stream.ControllerTests.volumeClick(ctx, address, v, headphone = true) }
         }
     }
-    SliderRow(speaker, Ic.ctlSpeaker)
+    SliderRow(speaker, Ic.ctlSpeaker, "Speaker")
     // the headphone volume only while a headset is in this pad
     if (com.metallic.chiaki.cloudpadui.data.ControllerJacks.isPlugged(p, address)) {
         Divider1()
-        SliderRow(headphone, Ic.ctlHeadphones)
+        SliderRow(headphone, Ic.ctlHeadphones, "Headphones")
     }
 }
 
@@ -2468,7 +2668,7 @@ private fun RemapPage(first: FocusRequester, controllers: List<ControllerUi>, on
         if (pads.isNotEmpty()) {
             item { SectionTitle("Controller") }
             item {
-                Column(Modifier.clip(RoundedCornerShape(16.dp)).background(sideCard())) {
+                Column(Modifier.sideCardLook()) {
                     fun pick(descriptor: String?) {
                         scope = descriptor
                         capturing = null; capturingExtra = null; resetArmed = false
@@ -2488,7 +2688,7 @@ private fun RemapPage(first: FocusRequester, controllers: List<ControllerUi>, on
         if (showExtras) {
             item { SectionTitle("Edge paddles") }
             item {
-                Column(Modifier.clip(RoundedCornerShape(16.dp)).background(sideCard())) {
+                Column(Modifier.sideCardLook()) {
                     val rows = listOf(
                         android.view.KeyEvent.KEYCODE_BUTTON_15 to "Left paddle",
                         android.view.KeyEvent.KEYCODE_BUTTON_16 to "Right paddle",
@@ -2508,7 +2708,7 @@ private fun RemapPage(first: FocusRequester, controllers: List<ControllerUi>, on
         groups.forEach { (groupRes, actions) ->
             item { SectionTitle(context.getString(groupRes)) }
             item {
-                Column(Modifier.clip(RoundedCornerShape(16.dp)).background(sideCard())) {
+                Column(Modifier.sideCardLook()) {
                     actions.forEachIndexed { i, action ->
                         val isCapturing = capturing == action
                         RemapRow(context.getString(action.displayNameRes),
@@ -2521,7 +2721,7 @@ private fun RemapPage(first: FocusRequester, controllers: List<ControllerUi>, on
         }
         item { Spacer(Modifier.height(6.dp)) }
         item {
-            Column(Modifier.clip(RoundedCornerShape(16.dp))) {
+            Column(Modifier.sideRowsLook()) {
                 val label = if (scope == null) "Restore defaults" else "Use All controllers' buttons"
                 GoRow(if (resetArmed) "Press again: $label" else label) {
                     if (!resetArmed) resetArmed = true
@@ -2548,7 +2748,7 @@ private fun RemapRow(title: String, value: String, highlight: Boolean, icon: Int
             onClick = onClick,
             modifier = focusModifier.fillMaxWidth().tap(onClick),
             shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(0.dp)),
-            colors = fadeSurfaceColors(LocalFrameFocused.current, containerColor = sideCard(), focusedContainerColor = Color(0xFF26272C),
+            colors = fadeSurfaceColors(LocalFrameFocused.current, containerColor = sideCard(), focusedContainerColor = SideTint.card(Color(0xFF26272C)),
                 contentColor = Palette.Text, focusedContentColor = Palette.Text),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f)
         ) {
@@ -2560,6 +2760,40 @@ private fun RemapRow(title: String, value: String, highlight: Boolean, icon: Int
             }
         }
     }
+}
+
+/** "Remove <name>?": a saved account that isn't the current one leaves the list, with its saved sign-in. */
+private fun confirmAccountRemoval(activity: android.app.Activity, account: com.metallic.chiaki.cloudpadui.data.PsnAccount) {
+    showCloudPadDialog(activity,
+        message = "This device forgets its sign-in. You can add it again with Add account.",
+        title = "Remove ${account.onlineId}?",
+        primary = DialogAction("Remove") {
+            Accounts.remove(activity, account)
+            android.widget.Toast.makeText(activity, "${account.onlineId} removed", android.widget.Toast.LENGTH_SHORT).show()
+        },
+        secondary = DialogAction("Cancel") {})
+}
+
+/** A tap or a hold, by finger or by button. The button's hold acts as it is let go: let go over the question it opens, it
+ *  would have answered it. (Its own key handling: with a click and a long click, the TV's Surface never clicked.) */
+@Composable
+private fun Modifier.tapOrHold(onTap: () -> Unit, onHold: () -> Unit): Modifier {
+    val tap by androidx.compose.runtime.rememberUpdatedState(onTap)
+    val hold by androidx.compose.runtime.rememberUpdatedState(onHold)
+    val since = remember { longArrayOf(0L) }
+    return onFocusChanged { if (!it.isFocused) since[0] = 0L }
+        .onPreviewKeyEvent { e ->
+            val key = e.nativeKeyEvent
+            if (key.keyCode !in CONFIRM_KEYS) return@onPreviewKeyEvent false
+            if (key.action == android.view.KeyEvent.ACTION_DOWN) { if (key.repeatCount == 0) since[0] = key.eventTime }
+            else if (key.action == android.view.KeyEvent.ACTION_UP && since[0] != 0L) {
+                val held = key.eventTime - since[0]
+                since[0] = 0L
+                if (held >= 500) hold() else tap()
+            }
+            true
+        }
+        .pointerInput(Unit) { detectTapGestures(onTap = { tap() }, onLongPress = { hold() }) }
 }
 
 /** "Switch to <name>?" -> Accounts.switchTo -> Home reopens fresh on the new profile's data. */
@@ -2587,7 +2821,30 @@ private fun confirmProfileSwitch(activity: android.app.Activity, account: com.me
 internal object SideSeeThrough { var on by mutableStateOf(false) }
 
 /** A side-menu card's fill: see-through (62 %) under Debug "See-through, wave only" on Home, solid otherwise (pop-ups stay solid). */
-internal fun sideCard(): Color = if (SideSeeThrough.on) Palette.Card.copy(alpha = 0.62f) else Palette.Card
+internal fun sideCard(): Color = if (SideSeeThrough.on) Palette.Card.copy(alpha = 0.62f) else SideTint.card(Palette.Card)
+
+/** A side menu card. On a phone, where nothing is selected and so nothing lifts a card off the panel: a soft shadow under it,
+ *  light falling on its upper half and a fine edge, brighter at the top. Elsewhere the plain card. */
+@Composable
+internal fun Modifier.sideCardLook(corner: androidx.compose.ui.unit.Dp = 16.dp): Modifier {
+    val shape = RoundedCornerShape(corner)
+    val card = sideCard()
+    if (LocalPhone.current == null) return clip(shape).background(card)
+    // (a see-through card would show its own shadow through itself)
+    return (if (SideSeeThrough.on) this else shadow(3.dp, shape, ambientColor = Color.Black, spotColor = Color.Black))
+        .clip(shape).background(card).drawWithContent {
+            drawContent()
+            drawRect(Brush.verticalGradient(0f to Color(0x07FFFFFF), 0.6f to Color(0x00FFFFFF)))
+            val w = 1.dp.toPx()
+            drawRoundRect(Brush.verticalGradient(0f to Color(0x17FFFFFF), 1f to Color(0x0AFFFFFF)),
+                topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2), size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner.toPx() - w / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+        }
+}
+
+/** A card made of rows that paint their own background: on a phone with the cards' shading ([sideCardLook]). */
+@Composable
+internal fun Modifier.sideRowsLook(): Modifier = if (LocalPhone.current != null) sideCardLook() else clip(RoundedCornerShape(16.dp))
 
 /** A request for the side menu to open with a section already open (set just before opening it). */
 internal object SidebarRequest { var friends by androidx.compose.runtime.mutableStateOf(false) }

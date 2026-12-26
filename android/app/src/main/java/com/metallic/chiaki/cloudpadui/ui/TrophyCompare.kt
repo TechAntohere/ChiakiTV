@@ -67,9 +67,9 @@ object TrophyCompare {
             setWindowAnimations(com.pylux.stream.R.style.PopupFade)
             WindowCompat.setDecorFitsSystemWindows(this, false)
             WindowInsetsControllerCompat(this, decorView).apply {
-                hide(WindowInsetsCompat.Type.systemBars())
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
+            PhoneUi.bars(this)
         }
         d.setCancelable(true)
         BlurBackdrop.capture(activity)
@@ -100,7 +100,13 @@ private fun TrophyCompareScreen(activity: Activity, prefs: Preferences, data: Tr
     Box(Modifier.fillMaxSize()) {
         RoomBackdrop()
         // no bottom padding: the list runs under the bottom fade to the screen's edge (see TrophyListScreen)
-        Column(Modifier.fillMaxSize().riseIn().padding(start = 56.dp, end = 56.dp, top = 36.dp)) {
+        Column(Modifier.fillMaxSize().riseIn().then(trophyPad())) {
+            if (LocalPhone.current != null) {
+                Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) { PhoneBack(); Text("Compare trophies", style = phoneText(20f, 26f, 500)) }
+                Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    CompareWho(data.myAvatar, "You", data.mine?.level); CompareWho(data.friendAvatar, data.friendName, data.theirs?.level)
+                }
+            } else
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Compare trophies", fontSize = 30.sp, fontWeight = FontWeight.W400, color = Palette.Text, modifier = Modifier.weight(1f))
                 CompareWho(data.myAvatar, "You", data.mine?.level)
@@ -111,7 +117,7 @@ private fun TrophyCompareScreen(activity: Activity, prefs: Preferences, data: Tr
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${data.games.size} ${if (data.games.size == 1) "game" else "games"} you both have", fontSize = 15.sp,
                     color = Palette.Text2, modifier = Modifier.weight(1f))
-                if (data.games.isNotEmpty())
+                if (data.games.isNotEmpty() && LocalPhone.current == null)
                     Text("You're ahead in $youAhead  ·  ${data.friendName} in $theyAhead", fontSize = 15.sp, color = Palette.Text2)
             }
             Spacer(Modifier.height(12.dp))
@@ -176,6 +182,21 @@ private fun CompareGameRow(g: SharedGameComparison, friendName: String, modifier
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f),
             border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(0.dp, Color.Transparent)))
         ) {
+            if (LocalPhone.current != null) Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(50.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF26282C)), contentAlignment = Alignment.Center) {
+                        AsyncImage(icon, g.gameName, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(com.metallic.chiaki.trophy.TrophyMatcher.displayTitle(g.gameName), style = phoneText(14.5f, 20f, 500), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        PlatformTag(g.platform)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    CompareSide("You", g.myProgressPercent, g.myEarned, ahead = g.myProgressPercent > g.theirProgressPercent, modifier = Modifier.weight(1f))
+                    CompareSide(friendName, g.theirProgressPercent, g.theirEarned, ahead = g.theirProgressPercent > g.myProgressPercent, modifier = Modifier.weight(1f))
+                }
+            } else
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF26282C)), contentAlignment = Alignment.Center) {
                     AsyncImage(icon, g.gameName, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
@@ -197,13 +218,13 @@ private fun CompareGameRow(g: SharedGameComparison, friendName: String, modifier
 
 /** One player's side of a game row: name, percent, a white bar, gold / silver / bronze. */
 @Composable
-private fun CompareSide(name: String, percent: Int, earned: com.metallic.chiaki.trophy.model.TrophyCounts, ahead: Boolean) {
-    Column(Modifier.width(200.dp)) {
+private fun CompareSide(name: String, percent: Int, earned: com.metallic.chiaki.trophy.model.TrophyCounts, ahead: Boolean, modifier: Modifier = Modifier.width(200.dp)) {
+    Column(modifier) {
         Row(verticalAlignment = Alignment.Bottom) {
             // no "Ahead" tag (removed on request): the percentages side by side already say who leads
-            Text(name, fontSize = 13.sp, color = Palette.Text2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
+            Text(name, fontSize = 13.sp, color = Palette.Text2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = byPhone(150.dp, 84.dp)))
             Spacer(Modifier.weight(1f))
-            Text("$percent%", fontSize = 22.sp, color = Palette.Text)
+            Text("$percent%", fontSize = byPhone(22.sp, 16.sp), color = Palette.Text)
         }
         Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x33FFFFFF))) {
             Box(Modifier.fillMaxWidth((percent / 100f).coerceIn(0f, 1f)).fillMaxHeight().background(Palette.Text))

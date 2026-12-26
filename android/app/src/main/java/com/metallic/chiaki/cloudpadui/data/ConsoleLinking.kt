@@ -14,6 +14,7 @@ import com.metallic.chiaki.common.Preferences
 import com.metallic.chiaki.common.PsnDisplayHost
 import com.metallic.chiaki.common.RegisteredHost
 import com.metallic.chiaki.common.getDatabase
+import com.metallic.chiaki.common.saveLinked
 import com.metallic.chiaki.lib.ChiakiLog
 import com.metallic.chiaki.lib.Regist
 import com.metallic.chiaki.lib.RegistEvent
@@ -24,7 +25,6 @@ import com.metallic.chiaki.lib.RegistInfo
 import com.metallic.chiaki.lib.Target
 import com.metallic.chiaki.regist.PsnAutoRegistration
 import io.reactivex.android.schedulers.AndroidSchedulers
-import io.reactivex.disposables.CompositeDisposable
 import io.reactivex.schedulers.Schedulers
 
 /** A console that can be added: found on this network (PIN pairing) and/or on the PSN account (no PIN). */
@@ -85,8 +85,9 @@ class ConsoleLinker(private val context: Context) {
         private set
 
     private val main = Handler(Looper.getMainLooper())
-    private val disposable = CompositeDisposable()
     private var regist: Regist? = null
+    /** Counts attempts: what a cancelled one still reports is not the next one's. Main thread. */
+    private var attempt = 0
     private var psn: PsnAutoRegistration? = null
     /** Why the last PIN pairing failed, read from the registration's own log (it reports no reason with the event):
      *  the console's RP-Application-Reason, a connect failure or a timeout. Kinds as libchiaki-core's PairingFailure. */
@@ -119,8 +120,11 @@ class ConsoleLinker(private val context: Context) {
         else -> "That didn't work. Check the PIN and that the console is on, then try again."
     }
 
-    /** PIN pairing on the local network. The PSN account id comes from the signed-in main account. */
-    fun startLan(name: String, host: String, isPS5: Boolean, pin: String) {
+    /** PIN pairing on the local network. The PSN account id comes from the signed-in main account. [typed]: [host] was entered
+     *  by hand, and is saved with the console. */
+    fun startLan(name: String, host: String, isPS5: Boolean, pin: String, typed: Boolean = false) {
+        cancel()
+        val mine = attempt
         val accountId = runCatching { Base64.decode(Preferences(context).psnAccountId, Base64.DEFAULT) }.getOrNull()
         if (accountId == null || accountId.size != RegistInfo.ACCOUNT_ID_SIZE) {
             state = State.Failed("Sign in to PSN first — the console is linked to your account.")
@@ -134,33 +138,33 @@ class ConsoleLinker(private val context: Context) {
         try {
             lanFailure = null
             val log = ChiakiLog(ChiakiLog.Level.ALL.value) { _, text -> Log.d("ConsoleLinker", text); noteLanLog(text) }
-            regist = Regist(info, log) { event -> main.post { onEvent(event, name) } }
+            regist = Regist(info, log) { event -> main.post { if (attempt == mine) onEvent(event, name, host.takeIf { typed }) } }
         } catch (e: Exception) {
             state = State.Failed("Couldn't start linking. Try again.")
         }
     }
 
-    private fun onEvent(event: RegistEvent, name: String) {
+    private fun onEvent(event: RegistEvent, name: String, address: String?) {
         when (event) {
-            is RegistEventCanceled -> state = State.Idle
+            is RegistEventCanceled -> state = State.Failed("Linking stopped. Try again.")
             is RegistEventFailed -> state = State.Failed(lanFailureMessage(name))
             is RegistEventSuccess -> {
                 // replace any older registration of the same console (same MAC), like the legacy duplicate prompt's "yes"
                 val registered = RegisteredHost(event.host)
-                val dao = getDatabase(context).registeredHostDao()
-                dao.deleteByMac(registered.serverMac)
-                    .andThen(dao.insert(registered))
+                val mine = attempt
+                // (saved to the end even if the pop-up closes meanwhile: the console has linked this device already)
+                getDatabase(context).saveLinked(registered, address)
                     .subscribeOn(Schedulers.io())
                     .observeOn(AndroidSchedulers.mainThread())
-                    .subscribe({ state = State.Done(event.host.serverNickname ?: name) },
-                        { state = State.Failed("Linked, but saving the console failed. Try again.") })
-                    .also { disposable.add(it) }
+                    .subscribe({ if (attempt == mine) state = State.Done(event.host.serverNickname ?: name) },
+                        { if (attempt == mine) state = State.Failed("Linked, but saving the console failed. Try again.") })
             }
         }
     }
 
     /** One-press registration for a console on the PSN account (holepunch, no PIN). */
     fun startPsn(name: String, duid: String, isPS5: Boolean) {
+        cancel()
         state = State.Working("Linking $name through PSN…")
         psn = PsnAutoRegistration(
             context = context, duid = duid, hostName = name, isPS5 = isPS5,
@@ -172,15 +176,13 @@ class ConsoleLinker(private val context: Context) {
 
     fun reset() { cancel(); state = State.Idle }
 
+    /** Ends what is running, and returns at once: closing the connections waits for the network, on threads of its own. */
     fun cancel() {
-        runCatching { regist?.stop() }
-        runCatching { psn?.cancel() }
+        attempt++
+        regist?.let { r -> Thread({ runCatching { r.stop() }; runCatching { r.dispose() } }, "RegistClose").start() }
+        regist = null
+        psn?.cancel(); psn = null
     }
 
-    fun dispose() {
-        cancel()
-        runCatching { regist?.dispose() }; regist = null
-        runCatching { psn?.dispose() }; psn = null
-        disposable.clear()
-    }
+    fun dispose() = cancel()
 }

@@ -27,13 +27,21 @@ object InputGate {
     /** [press]: a key event (D-pad / stick moves arrive here again as keys from PadNavigator). Raw motion - stick
      *  drift included - neither counts as player 1 being active nor gets logged. */
     fun allows(device: InputDevice?, press: Boolean = true): Boolean {
-        if (device == null) return true
+        // the pad on the cable, held by the app: player 1's, and no input device of Android's (nothing else comes without one)
+        val wired = com.metallic.chiaki.dualsense.DualSenseUsb.held?.deviceId
+        if (device == null) {
+            if (wired == null) return true
+            val asked = exclusiveDeviceId
+            if (asked != null && asked != wired && InputDevice.getDevice(asked) != null) return false
+            if (press) ownerActiveAt = android.os.SystemClock.uptimeMillis()
+            return true
+        }
         if (!Gamepads.isController(device)) return true   // remotes / keyboards always pass
         // "Who's playing?" exclusivity always applies; player-1-only is a debug switch
         val exclusive = exclusiveDeviceId
         val owner = exclusive ?: (if (DebugFlags.playerOneOnlyMenus) playerOneDeviceId else null) ?: return true
         // the owner may have disconnected: don't lock everyone out
-        if (InputDevice.getDevice(owner) == null) return true
+        if (owner != wired && InputDevice.getDevice(owner) == null) return true
         val now = android.os.SystemClock.uptimeMillis()
         if (device.id == owner) { if (press) ownerActiveAt = now; return true }
         // player-1-only: after another pad took the main profile, the old one was silently dead (and with player 1

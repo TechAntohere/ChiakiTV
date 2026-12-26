@@ -92,7 +92,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-private enum class Tab { Home, RemotePlay, Cloud }
+internal enum class Tab { Home, RemotePlay, Cloud }
 
 /** Screens drawn over Home (side menu, popups) keep controller focus inside: pressing past their top or bottom edge used
  *  to move focus onto Home behind them, which the controller then drove instead. */
@@ -550,14 +550,14 @@ fun HomeScreen(
         // the logo names the game, so the message doesn't
         showCloudPadDialog(act, title = "Which console?",
             message = "It's installed on more than one console.",
-            primary = DialogAction(on[0].first.name) { launchOnConsole(on[0].first, on[0].second) },
-            secondary = DialogAction(on[1].first.name) { launchOnConsole(on[1].first, on[1].second) },
+            primary = DialogAction(on[0].first.name, Ic.console(on[0].first.kind)) { launchOnConsole(on[0].first, on[0].second) },
+            secondary = DialogAction(on[1].first.name, Ic.console(on[1].first.kind)) { launchOnConsole(on[1].first, on[1].second) },
             game = e.dialogGame())
     }
     /** A version's button (as the library's): PS5 cloud streaming isn't available right now, so its button says so, and
      *  pressing it plays the waiting screen for its art, then the same message (StreamViewModel). */
     fun versionAction(g: PlayableCloudGame): DialogAction =
-        DialogAction(if (!com.metallic.chiaki.cloudpadui.data.Ps5Cloud.canStream(g.platform)) "PS5 · Unavailable right now" else g.platform.uppercase()) { previewCloud(g) }
+        DialogAction(if (!com.metallic.chiaki.cloudpadui.data.Ps5Cloud.canStream(g.platform)) "PS5 · Unavailable" else g.platform.uppercase(), Ic.platform(g.platform.uppercase())) { previewCloud(g) }
     // both cloud versions -> which one (as the library asks)
     fun pickVersion(e: RecentGame) {
         // one that can be streamed first (PS4 while PS5 cloud is unavailable)
@@ -573,8 +573,8 @@ fun HomeScreen(
         when {
             e.clouds.isNotEmpty() && e.consoles.isNotEmpty() && act != null -> showCloudPadDialog(act, title = e.name,
                 message = "It's on your console and in the cloud. How do you want to play?",
-                primary = DialogAction("Remote Play") { pickConsole(e) },
-                secondary = DialogAction("Stream") { pickVersion(e) },
+                primary = DialogAction("Remote Play", Ic.remotePlay) { pickConsole(e) },
+                secondary = DialogAction("Stream", Ic.cloud) { pickVersion(e) },
                 game = e.dialogGame())
             e.clouds.isNotEmpty() -> pickVersion(e)
             else -> pickConsole(e)
@@ -666,7 +666,7 @@ fun HomeScreen(
     val libraryCovers = libraryOpen && libraryFullyIn && !(BlurBackdrop.seeThrough && !LiveBlur.on)
 
     // the app opening animation waits for the game list (it arrived ~1 s after the rest and popped in after the slide)
-    if (recentGames.isNotEmpty()) LaunchedEffect(Unit) { AppOpen.contentReady = true }
+    if (recentGames.isNotEmpty() && !PhoneUi.active) LaunchedEffect(Unit) { AppOpen.contentReady = true }
     // the order the row shows: a game started is recorded at once, so the row reordered while the stream covered Home and
     // the slide to the front was never seen. Held while Home is covered or a closing stream dissolves, then applied a
     // moment after Home's content is back, so the game just played slides to the front in view
@@ -689,7 +689,8 @@ fun HomeScreen(
     LaunchedEffect(recentGames, homeResumed, CloseDissolve.uiHidden) {
         if (!homeResumed || CloseDissolve.uiHidden || shownRecent.value === recentGames) return@LaunchedEffect
         // nothing shown yet (the app opening): at once, the opening animation waits for it
-        if (shownRecent.value.isNotEmpty()) kotlinx.coroutines.delay(650)
+        // (a phone's Home stays hidden until its lists have settled: no waiting before that either)
+        if (shownRecent.value.isNotEmpty() && (AppOpen.contentReady || !PhoneUi.active)) kotlinx.coroutines.delay(650)
         shownRecent.value = recentGames
     }
     // the Recently Played widget shows the row's newest game when PSN hasn't caught up yet (it only updates once the
@@ -797,7 +798,89 @@ fun HomeScreen(
             }
         }
     }
-    if (!libraryCovers) Box(
+    // the phone layout: its own pages (PhoneHome); the windows over them are the same as here
+    if (!libraryCovers && PhoneUi.active) {
+        LaunchedEffect(consoleGames) { BuddyContext.installedKeys = remotePlayKeys(consoleGames) }
+        LaunchedEffect(sidebarOpen, libraryOpen) {
+            if ((sidebarOpen || libraryOpen) && CloseDissolve.current != null) CloseDissolve.quit = true
+        }
+        val musicLifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+        DisposableEffect(musicLifecycle) {
+            val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
+                if (ev == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) com.metallic.chiaki.cloudpadui.data.MenuMusic.stop()
+            }
+            musicLifecycle.addObserver(obs)
+            onDispose { musicLifecycle.removeObserver(obs); com.metallic.chiaki.cloudpadui.data.MenuMusic.stop() }
+        }
+        val musicPlace = when (tab) { Tab.Home -> "home"; Tab.Cloud -> "cloud"; else -> "" }
+        androidx.compose.runtime.SideEffect { com.metallic.chiaki.cloudpadui.data.MenuMusic.setPlace(musicPlace) }
+        LaunchedEffect(shownRecent.value.size) { com.metallic.chiaki.cloudpadui.data.MenuMusic.setCacheLimit(homeContext, shownRecent.value.size) }
+        // one game per entry, with its versions, in the shape Home's own games have
+        val phoneCloud = remember(cloudEntries) { cloudEntries.take(60).map { v ->
+            val g = v.first()
+            RecentGame("cloud:" + versionKey(g.name) + g.productId, if (v.size > 1) versionlessName(g.name) else g.name, 0L, v.toMutableList(), mutableListOf(),
+                g.imageUrl.takeIf { it.isNotBlank() }, null, "cloud:${g.conceptId.ifBlank { g.productId }}:square")
+        } }
+        val phoneCount = remember(validatedCloudGames) { cloudCountText(validatedCloudGames) }
+        val phoneActions = PhoneActions(
+            play = { e -> if (e.key.startsWith("cloud:")) pickVersion(e) else playRecent(e) }, remotePlay = { e -> pickConsole(e) },
+            quickLaunch = { c, g -> focusedConsole = c.id; launchOnConsole(c, g) },
+            connect = { c, g -> focusedConsole = c.id; if (g != null) QuickLaunchStage.game = g; onConsoleConnect(c.id) },
+            wake = { onConsoleWake(it.id) }, removeConsole = { onConsoleRemove(it.id) },
+            removeCloud = { e ->
+                val now = System.currentTimeMillis()
+                cloudRemoved = cloudRemoved + e.clouds.map { it.productId to now }
+                com.metallic.chiaki.common.Preferences(removedCtx).setCloudRowRemoved(cloudRemoved)
+            },
+            library = { librarySearch = false; libraryOpen = true },
+            // the library as it is: the keyboard only once the search field is tapped
+            search = { librarySearch = false; libraryOpen = true },
+            menu = { sidebarOpen = true }, addConsole = { addConsoleOpen = true }, signIn = { accountPopup = AccountPopupRequest(startAdd = true) })
+        Box(Modifier.fillMaxSize().onFocusChanged { homeHasFocus = it.hasFocus }.onPreviewKeyEvent { event ->
+            if (accountPopup != null || addConsoleOpen || libraryOpen) return@onPreviewKeyEvent false
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            val code = event.nativeKeyEvent.keyCode
+            if (code == android.view.KeyEvent.KEYCODE_BUTTON_MODE && previewLaunch == null) {
+                if (event.nativeKeyEvent.repeatCount == 0) { if (sidebarOpen) { sidebarOpen = false; hf.restore() } else sidebarOpen = true }
+                return@onPreviewKeyEvent true
+            }
+            if (sidebarOpen) return@onPreviewKeyEvent false
+            when (code) {
+                android.view.KeyEvent.KEYCODE_BUTTON_L1 -> { switchTab(tabStep(-1)); true }
+                android.view.KeyEvent.KEYCODE_BUTTON_R1 -> { switchTab(tabStep(1)); true }
+                android.view.KeyEvent.KEYCODE_BUTTON_Y -> { librarySearch = true; libraryOpen = true; true }
+                else -> false
+            }
+        }) {
+            PhoneHome(hf, tab, { switchTab(it) }, consoles, consoleGames, focusedConsole, { focusedConsole = it }, controllers, psnAvatarUrl, popupPrefs,
+                shownRecent.value, phoneCloud, phoneCount, cloudAny = validatedCloudGames.isNotEmpty(),
+                covered = sidebarOpen || libraryOpen || accountPopup != null || addConsoleOpen || previewLaunch != null, act = phoneActions)
+            AnimatedVisibility(visible = sidebarOpen, enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None) {
+                Box(Modifier.fillMaxSize().focusTrap()) {
+                    Sidebar(controllers = controllers, psnAvatarUrl = psnAvatarUrl, onClose = { sidebarOpen = false; hf.restore() },
+                        onAddAccount = { sidebarOpen = false; accountPopup = AccountPopupRequest(startAdd = true) },
+                        onAssign = { c -> sidebarOpen = false; accountPopup = AccountPopupRequest(controller = c) }, stream = null)
+                }
+            }
+            if (!libraryOpen) previewLaunch?.let { target ->
+                LaunchOverlay(target = target, onClose = closeLaunch, onReady = closeLaunch,
+                    statusText = if (queueDemo) demoStatus else null, connectionReady = if (queueDemo) demoReady else null)
+            }
+            val shownRequest = remember { arrayOfNulls<AccountPopupRequest>(1) }
+            accountPopup?.let { shownRequest[0] = it }
+            FadeLayer(visible = accountPopup != null) {
+                Box(Modifier.fillMaxSize().focusTrap(active = accountPopup != null)) {
+                    shownRequest[0]?.let { req -> key(req) { AccountPopup(req, popupPrefs, controllers, onClose = { accountPopup = null; hf.restore() }) } }
+                }
+            }
+            FadeLayer(visible = addConsoleOpen, scaleIn = true) {
+                Box(Modifier.fillMaxSize().focusTrap(active = addConsoleOpen)) {
+                    AddConsolePopup(found = com.metallic.chiaki.cloudpadui.data.ConsoleDiscovery.addable, onClose = { addConsoleOpen = false; hf.restore() })
+                }
+            }
+        }
+    }
+    if (!libraryCovers && !PhoneUi.active) Box(
         Modifier.fillMaxSize()
             .onFocusChanged { homeHasFocus = it.hasFocus }
             .onPreviewKeyEvent { event ->
@@ -1261,6 +1344,25 @@ fun HomeScreen(
     }
 }
 
+/** "8 Owned · 41 PS Plus (locked)": what the Cloud tab's games are. */
+internal fun cloudCountText(allGames: List<PlayableCloudGame>): String {
+    // a game on both consoles counts once, as in the library
+    val games = groupVersions(allGames)
+    val licenses = games.groupingBy { licenseOf(it) }.eachCount()
+    fun of(l: com.metallic.chiaki.cloudplay.model.GameLicense) = licenses[l] ?: 0
+    // bought, free, or on the account without knowing how (a list saved before that was read): one "owned" count
+    val owned = of(com.metallic.chiaki.cloudplay.model.GameLicense.PURCHASED) +
+        of(com.metallic.chiaki.cloudplay.model.GameLicense.FREE) + games.count { v -> v.any { it.isOwned } && licenseOf(v).let {
+        it == com.metallic.chiaki.cloudplay.model.GameLicense.NONE || it == com.metallic.chiaki.cloudplay.model.GameLicense.OTHER } }
+    val locked = games.count { v -> v.any { it.plusLocked } }
+    val claimed = of(com.metallic.chiaki.cloudplay.model.GameLicense.PLUS) + locked
+    return if (owned + claimed == 0) "PS Plus catalog · ${allGames.size}"
+    else listOfNotNull(
+        "$owned Owned".takeIf { owned > 0 },
+        ("$claimed PS Plus" + if (locked > 0 && locked == claimed) " (locked)" else if (locked > 0) " ($locked locked)" else "").takeIf { claimed > 0 }
+    ).joinToString(" · ")
+}
+
 /** Where controller focus was on Home, so it comes back after the sidebar / library / a launch closes
  *  (and when switching tabs). Zones: "top" = top bar; per tab "hero" (consoles / Stream) or "row" (game row). */
 /** Cloud launch without PS Plus Premium: what's missing, and a way to re-check after subscribing. */
@@ -1375,7 +1477,7 @@ private val recentArtMemo = java.util.concurrent.ConcurrentHashMap<String, Strin
 
 /** A Recently played game's concept id from what it already carries (no network): a cloud copy's (PS5 cloud only), a
  *  console copy's, or one the catalog lookup already found for its title id. */
-private fun recentConceptNow(e: RecentGame): Long? =
+internal fun recentConceptNow(e: RecentGame): Long? =
     e.clouds.firstNotNullOfOrNull { it.conceptId.toLongOrNull() } ?: e.consoles.firstNotNullOfOrNull { it.second.conceptId }
         ?: com.metallic.chiaki.cloudpadui.data.ConceptLookup.cached(e.consoles.firstNotNullOfOrNull { it.second.titleId })
 
@@ -1385,7 +1487,7 @@ private fun recentConceptNow(e: RecentGame): Long? =
  * the concept it carries; its title id through PSN's catalog; its cloud product through the store; the cloud copy's own
  * landscape image; a bundled game's cover. One log line each (HomeArt) says which way it went.
  */
-private suspend fun recentWideArt(ctx: android.content.Context, e: RecentGame): String? {
+internal suspend fun recentWideArt(ctx: android.content.Context, e: RecentGame): String? {
     recentArtMemo[e.key]?.let { return it }
     // wide pictures first, from any of the game's store pages; the square key art only after those (it used to come
     // before the other pages' wide art, at 720 px)
@@ -1495,7 +1597,7 @@ private fun withInGame(list: List<RecentGame>, latest: com.metallic.chiaki.cloud
 /** The Cloud hero's logo, cropped to its visible pixels: some store logos carry empty margins (Horizon's 18 dp under it,
  *  Returnal's 13), which widened the gap to the tags and pushed the logo in from the tags' left edge. Its own memory key
  *  (the uncropped one must not be used for it), the same file on disk. */
-private fun heroLogoRequest(context: android.content.Context, url: String, conceptId: String) =
+internal fun heroLogoRequest(context: android.content.Context, url: String, conceptId: String) =
     stableImageRequest(context, url, "cloud:$conceptId:logo-trim", 640, 240).newBuilder()
         .diskCacheKey("cloud:$conceptId:logo")
         .transformations(com.metallic.chiaki.cloudpadui.data.TrimTransparent).build()
@@ -1900,7 +2002,7 @@ private fun CloudSection(
                 HeroCta("All games", primary = true, onClick = onOpenLibrary)
             } else
             // signed out: the button opens the QR sign-in (onLaunch(null)); signed in, the list is still loading
-            if (com.metallic.chiaki.cloudpadui.data.Accounts.accounts.isEmpty()) {
+            if (!com.metallic.chiaki.cloudpadui.data.Accounts.signedIn) {
                 Text("Sign in to PlayStation Network to stream your games from the cloud.", color = Palette.Text2)
                 HeroCta("Sign in", primary = true, onClick = { onLaunch(null) })
             } else
@@ -2212,23 +2314,7 @@ private fun CloudSection(
                     .onFocusChanged { if (it.isFocused) { hf.onTop = false; hf.cloudZone = "hero" } })
             }
         }
-        val sub = remember(allGames) {
-            // a game on both consoles counts once, as in the library
-            val games = groupVersions(allGames)
-            val licenses = games.groupingBy { licenseOf(it) }.eachCount()
-            fun of(l: com.metallic.chiaki.cloudplay.model.GameLicense) = licenses[l] ?: 0
-            // bought, free, or on the account without knowing how (a list saved before that was read): one "owned" count
-            val owned = of(com.metallic.chiaki.cloudplay.model.GameLicense.PURCHASED) +
-                of(com.metallic.chiaki.cloudplay.model.GameLicense.FREE) + games.count { v -> v.any { it.isOwned } && licenseOf(v).let {
-                it == com.metallic.chiaki.cloudplay.model.GameLicense.NONE || it == com.metallic.chiaki.cloudplay.model.GameLicense.OTHER } }
-            val locked = games.count { v -> v.any { it.plusLocked } }
-            val claimed = of(com.metallic.chiaki.cloudplay.model.GameLicense.PLUS) + locked
-            if (owned + claimed == 0) "PS Plus catalog · ${allGames.size}"
-            else listOfNotNull(
-                "$owned Owned".takeIf { owned > 0 },
-                ("$claimed PS Plus" + if (locked > 0 && locked == claimed) " (locked)" else if (locked > 0) " ($locked locked)" else "").takeIf { claimed > 0 }
-            ).joinToString(" · ")
-        }
+        val sub = remember(allGames) { cloudCountText(allGames) }
         SectionLabel("Your games", sub) { ViewAll(onOpenLibrary) }
         // fading edges: the partly cut-off last tile dissolves into the backdrop; the left edge fades in once scrolled
         val leftFadeOn by remember { derivedStateOf { cloudRowState.firstVisibleItemIndex > 0 || cloudRowState.firstVisibleItemScrollOffset > 0 } }
@@ -2389,7 +2475,7 @@ private const val HOME_WAVE_WASH = 0.05f
 private const val HOME_WAVE_WASH_DARK = 0.2f
 
 @Composable
-private fun RpBackdrop(ambArgb: Long, consoleIdx: Int, isPs4: Boolean, homeBackground: Int? = null, veilMerged: () -> Boolean = { false }) {
+internal fun RpBackdrop(ambArgb: Long, consoleIdx: Int, isPs4: Boolean, homeBackground: Int? = null, veilMerged: () -> Boolean = { false }) {
     // the Home tab's own choice (Settings > Home): 0 New Gen Wave, 1 Classic Wave, 2 PS5 Light; null = Remote Play's
     // (the light for a PS5, the ribbon for a PS4)
     val strands = homeBackground == 0
@@ -2524,7 +2610,7 @@ private fun BackdropSwitch(cloud: Boolean, k: State<Float>, heroUp: () -> Boolea
 
 /** Home's page: its colour, the always-on ambient glows ([ambK]) and the status wash ([washK]); [glowK], [deepK]: the
  *  Debug background tints. */
-private fun Modifier.homePage(washAmb: Color, washK: Float, ambK: Float, glowK: Float, deepK: Float): Modifier = this
+internal fun Modifier.homePage(washAmb: Color, washK: Float, ambK: Float, glowK: Float, deepK: Float): Modifier = this
     .background(Color(0xFF0F1010))
     .drawBehind {
         // always-on ambient (mockup .bg): blue glow top-left + purple glow bottom-right
@@ -2671,7 +2757,7 @@ private fun AnimatedPlatformTag(platforms: List<String>) {
 /** A game's versions, the one you played last first (as PSN's game list has it, where its play time comes from too); as they
  *  are if you played neither. */
 @Composable
-private fun playedFirst(versions: List<PlayableCloudGame>): List<PlayableCloudGame> {
+internal fun playedFirst(versions: List<PlayableCloudGame>): List<PlayableCloudGame> {
     if (versions.size < 2) return versions
     val ctx = LocalContext.current
     val game = versions.first()
@@ -2796,8 +2882,8 @@ private fun HeroTrophyBtn(versions: List<PlayableCloudGame>, conceptId: Long?, m
         val (a, b) = all.sortedBy { order.indexOf(it.first) }
         val name = versionlessName(versions.first().name)
         showCloudPadDialog(activity, title = name, message = "Which version's trophies do you want to see?",
-            primary = DialogAction(a.first) { show(a.second) },
-            secondary = DialogAction(b.first) { show(b.second) },
+            primary = DialogAction(a.first, Ic.trophy) { show(a.second) },
+            secondary = DialogAction(b.first, Ic.trophy) { show(b.second) },
             game = DialogGame(name, conceptId))
         Unit
     }

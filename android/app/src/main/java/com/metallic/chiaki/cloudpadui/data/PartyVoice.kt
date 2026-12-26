@@ -920,6 +920,8 @@ object PartyVoice {
             .setUseHardwareAcousticEchoCanceler(true)
             .setUseHardwareNoiseSuppressor(true)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            // a wired DualSense's microphone, in place of what Android recorded (its own is no Android device in a stream)
+            .setAudioBufferCallback { buffer, _, channels, rate, bytes, time -> wiredMic(buffer, channels, rate, bytes); time }
             // your own level, for the talking bars beside the mic switch
             .setSamplesReadyCallback { s -> micLevel = pcmLevel(s.data) }
             .createAudioDeviceModule()
@@ -931,6 +933,23 @@ object PartyVoice {
         micTrack = f.createAudioTrack("bridge_audio_send_track", source).also { it.setEnabled(canRecord && !muted) }
         pollLevels(f)
         return f
+    }
+
+    private var wiredPcm = ShortArray(0)
+
+    private fun wiredMic(buffer: ByteBuffer, channels: Int, rate: Int, bytes: Int) {
+        if (!com.metallic.chiaki.dualsense.DualSenseUsb.micInUse() || channels <= 0 || bytes <= 0 || rate <= 0 || 48000 % rate != 0) return
+        val step = 48000 / rate
+        val frames = bytes / 2 / channels
+        if (wiredPcm.size != frames * step) wiredPcm = ShortArray(frames * step)
+        val got = com.metallic.chiaki.dualsense.DualSenseUsb.readMic(com.metallic.chiaki.dualsense.DualSenseUsb.MIC_PARTY, wiredPcm, 8)
+        if (got < 0) return
+        val out = buffer.duplicate().order(ByteOrder.nativeOrder())
+        for (f in 0 until frames) {
+            var sum = 0
+            if (got > 0) for (k in 0 until step) sum += wiredPcm[f * step + k]
+            for (c in 0 until channels) out.putShort((f * channels + c) * 2, (sum / step).toShort())
+        }
     }
 
     /** 16-bit PCM's loudness as 0..1 (RMS, scaled so speech sits around 0.3..0.8). */

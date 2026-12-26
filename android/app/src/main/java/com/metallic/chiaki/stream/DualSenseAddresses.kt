@@ -28,6 +28,10 @@ object DualSenseAddresses {
             (d.sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) &&
             (d.vendorId == 0x054c || d.name.contains("DualSense", true) || d.name.contains("Wireless Controller", true))
 
+    /** By device id, the wired pad the app holds included (Android has no input device for it then). */
+    fun ofId(context: Context, deviceId: Int): String? =
+        com.metallic.chiaki.dualsense.DualSenseUsb.addressOf(deviceId) ?: InputDevice.getDevice(deviceId)?.let { of(context, it) }
+
     /** Address of [device] (upper case), or null when no paired device hashes to its descriptor. */
     fun of(context: Context, device: InputDevice): String? {
         val desc = device.descriptor ?: return null

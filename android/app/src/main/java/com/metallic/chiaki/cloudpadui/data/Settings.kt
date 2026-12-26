@@ -50,6 +50,13 @@ class SItem(
         return if (to >= max) max else (min + Math.round((to - min) / by) * by).coerceIn(min, max)
     }
 
+    /** choice: this option, straight away (a phone's list) */
+    fun pick(i: Int) {
+        if (locked != null || i !in options.indices || i == v) return
+        v = i
+        onChanged?.invoke(v)
+    }
+
     fun cycle(d: Int) {
         if (locked != null) return
         when (kind) {
@@ -83,6 +90,9 @@ class SCat(
 }
 
 object Settings {
+    private const val MIC_TEST = "Controller mic: hear yourself"
+    private const val MIC_TEST_SUB = "Plays the microphone of a DualSense on USB live, on this device or in headphones plugged into the controller. " +
+        "Without headphones, hold the controller away from this device's speakers or it squeals"
     private const val FRAME_GEN_SUB = "Adds a Frame generation switch to the stream menu, under Picture quality. The graphics chip predicts " +
         "frames between the game's, so 60 fps shows as 120. Needs a 120 Hz screen, not with HDR. Next stream"
 
@@ -154,7 +164,7 @@ object Settings {
                 SItem("Fade the wave over game art", "tg", initial = 0,
                     sub = "Only the art shows on a selected game"),
                 // last, so every row above keeps its index
-                SItem("Clock format", "choice", options = listOf("12-hour", "24-hour"), initial = 0),
+                SItem("Clock format", "choice", options = listOf("12-hour", "24-hour"), initial = 1),
                 SItem("Show AM / PM", "tg", initial = 0, sub = "With the 12-hour format"),
                 // last, so every row above keeps its index
                 SItem("Game music", "tg", initial = 1, sub = "A game's menu theme while it's selected"),
@@ -184,13 +194,15 @@ object Settings {
             items = listOf(
                 SItem("Remap buttons", "go"),
                 SItem("Swap ✕/○ and □/△", "tg", initial = 0, sub = "For Nintendo-style layouts"),
-                SItem("Motion", "tg", initial = 1, sub = "This device's gyro as the controller's"),
+                SItem("Phone gyro", "tg", initial = 1, sub = "Motion controls while no controller is connected"),
                 SItem("On-screen controls", "tg", initial = 0, tag = "quick menu"),
                 SItem("Touchpad only", "tg", initial = 0, tag = "quick menu", sub = "The whole screen is the touchpad"),
                 SItem("Customise on-screen controls", "info", tag = "quick menu", sub = "From the quick menu while streaming"),
                 SItem("Touch haptics", "tg", initial = 1, sub = "Vibrate on on-screen presses"),
                 SItem("PS button while streaming", "choice", options = listOf("Opens menu", "Console"), initial = 0,
-                    sub = "Console: press for the console, double-press for the menu")
+                    sub = "Console: press for the console, double-press for the menu"),
+                SItem("Controls layout", "choice", options = listOf("DualSense", "Sticks first"), initial = 0,
+                    sub = "Sticks first: they sit right under your thumbs")
             )),
         SCat("aud", "Controller audio", "aud", sub = "Speaker, headphones, mic",
             items = listOf(
@@ -209,7 +221,8 @@ object Settings {
         SCat("acc", "Account and consoles", "acc", sub = "Not signed in",
             items = listOf(
                 SItem("PSN account", "go", value = "Not signed in"),
-                SItem("Sign in with a QR code", "go", sub = "Scan with your phone"),
+                if (com.metallic.chiaki.cloudpadui.ui.PhoneUi.active) SItem("Sign in with PS App", "go", sub = "On this phone, no password")
+                else SItem("Sign in with a QR code", "go", sub = "Scan with your phone"),
                 SItem("Registered consoles", "go", value = "0"),
                 SItem("Find consoles on this network", "tg", initial = 1, tag = "main screen")
             )),
@@ -242,8 +255,19 @@ object Settings {
                     sub = "One controller: how much sound and haptics it holds. Lower = less delay, but too low stutters. Go down one step at a time"),
                 SItem("Haptics: fuller right side", "tg", initial = 1, tag = "stream",
                     sub = "On (default): Remote Play effects only the right handle has play at about full strength. Off: as faint ticks, all the PS5 sends of them. Works while streaming"),
+                SItem("Phone layout", "tg", initial = 0,
+                    sub = "Shows the phone version of the app here (a phone always has it). Try it on a tablet, upright or sideways"),
+                SItem("Phone menus: narrower", "tg", initial = 1, tag = "stream",
+                    sub = "On (default): the stream menu, and the side menu sideways, a little narrower. Off: as before. Phones only"),
+                SItem("Phone Remote Play: particles", "tg", tag = "stream",
+                    sub = "The cloud library's particles over the Remote Play tab's background, on a phone"),
+                SItem("Stream menu: game colour", "tg", initial = 0, tag = "stream",
+                    sub = "On: the stream menu takes a little of the game's colour. Phones only"),
+                SItem("Stream menu: game colour on cards", "tg", initial = 0, tag = "stream",
+                    sub = "On: its cards and buttons take a little of it too. Phones only"),
                 SItem("Controller: mute button", "tg", initial = 0, tag = "stream",
                     sub = "Remote Play: the DualSense's mute button mutes your microphone and turns it back on, its orange light stays on while muted, and a notice says which. Works while streaming"),
+                SItem(MIC_TEST, "tg", initial = 0, sub = MIC_TEST_SUB),
                 SItem("Haptics: record 20 s", "go", tag = "stream",
                     sub = "Saves the next 20 s of the console's haptics and the bytes sent to the controller, to " +
                         "Android/data/<app>/files/haptics. Press while streaming, then play"),
@@ -368,6 +392,18 @@ object Settings {
         return labels to values
     }
 
+    /** The rows that open a window of their own, over [activity]: the screen the menu is on. Opened from a stream's menu
+     *  over Home (behind the stream), they left the stream black. */
+    fun bindPopups(activity: android.app.Activity) {
+        // About › Test connection: the test on its own card; the row shows the last result
+        val testRow = item("abt", 3)
+        testRow.action = { com.metallic.chiaki.cloudpadui.ui.ConnectionTestDialog.show(activity) { ConnectionTest.lastSummary(activity)?.let { testRow.sub = it } } }
+        item("abt", 4).action = { com.metallic.chiaki.common.DiagnosticsReport.createAndShow(activity) }
+        item("abt", 8).action = { com.metallic.chiaki.cloudpadui.ui.ControllerButtonTest.show(activity) }
+        item("abt", 1).action = { com.metallic.chiaki.cloudpadui.ui.showLicenseDialog(activity) }
+        item("abt", 2).action = { com.metallic.chiaki.cloudpadui.ui.ControllerTips.show(activity) }
+    }
+
     /** Wires every "go" row to its real screen/action. Needs the activity (launches + export/import). */
     fun bindActions(activity: android.app.Activity, p: Preferences, importSettings: () -> Unit, exportSettings: () -> Unit, onAccountChanged: () -> Unit) {
         item("pic", 2).action = { p.resetImageQuality(); bind(p) }
@@ -390,14 +426,8 @@ object Settings {
         }
         item("bak", 0).action = exportSettings
         item("bak", 1).action = importSettings
-        // About › Test connection: the test on its own card; the row shows the last result
-        val testRow = item("abt", 3)
-        fun showLastTest() = ConnectionTest.lastSummary(activity)?.let { testRow.sub = it }
-        showLastTest()
-        testRow.action = { com.metallic.chiaki.cloudpadui.ui.ConnectionTestDialog.show(activity) { showLastTest() } }
-        item("abt", 4).action = { com.metallic.chiaki.common.DiagnosticsReport.createAndShow(activity) }
-        item("abt", 8).action = { com.metallic.chiaki.cloudpadui.ui.ControllerButtonTest.show(activity) }
-        item("abt", 1).action = { com.metallic.chiaki.cloudpadui.ui.showLicenseDialog(activity) }
+        ConnectionTest.lastSummary(activity)?.let { item("abt", 3).sub = it }
+        bindPopups(activity)
         // ---- debug: controller output tests ----
         val tests = com.metallic.chiaki.stream.ControllerTests
         tests.init(activity)
@@ -568,6 +598,7 @@ object Settings {
         bind("ctl", 4, if (p.touchpadOnlyEnabled) 1 else 0) { p.touchpadOnlyEnabled = it == 1 }
         bind("ctl", 6, if (p.buttonHapticEnabled) 1 else 0) { p.buttonHapticEnabled = it == 1 }
         bind("ctl", 7, if (p.psButtonConsoleMode) 1 else 0) { p.psButtonConsoleMode = it == 1 }
+        bind("ctl", 8, p.phonePadLayout) { p.phonePadLayout = it }
         // streaming library's verbose log level (also in problem reports)
         bind("abt", 7, p.deviceType) { p.deviceType = it }
         bind("abt", 5, if (p.logVerbose) 1 else 0) {
@@ -623,7 +654,11 @@ object Settings {
         // Debug
         val df = DebugFlags
         val dbxItems = cats.first { it.id == "dbx" }.items
-        fun debug(title: String, value: Int, write: (Int) -> Unit) = bind("dbx", dbxItems.indexOfFirst { it.title == title }, value, write)
+        // (a switch missing from the list above is only missing: it used to stop the app from starting)
+        fun debug(title: String, value: Int, write: (Int) -> Unit) {
+            val at = dbxItems.indexOfFirst { it.title == title }
+            if (at < 0) android.util.Log.e("Settings", "no Debug row called $title") else bind("dbx", at, value, write)
+        }
         fun debugSwitch(title: String, on: Boolean, key: String) = debug(title, if (on) 1 else 0) { df.set(key, it == 1) }
         debug("Frame generation", if (df.frameGenOffered) 1 else 0) { on ->
             // only once the driver has said yes (checkFrameGen)
@@ -637,7 +672,19 @@ object Settings {
         debug("Haptics: reserve", df.hapticsReserveIndex) { df.setInt("hapReserve", it) }
         debug("Haptics: controller buffer", df.padBufferIndex) { df.setInt("padBuffer", it) }
         debugSwitch("Haptics: fuller right side", df.hapticsJoinRight, "hapticsJoinRight")
+        debugSwitch("Phone layout", df.phoneLayout, "phoneLayout")
+        debugSwitch("Phone menus: narrower", df.narrowMenus, "narrowMenus")
+        debugSwitch("Phone Remote Play: particles", df.remoteSparkles, "remoteSparkles")
+        debugSwitch("Stream menu: game colour", df.streamMenuTint, "streamMenuTint")
+        debugSwitch("Stream menu: game colour on cards", df.streamCardTint, "streamCardTint")
         debugSwitch("Controller: mute button", df.micButton, "micButton")
+        // (never kept: off again when the app starts)
+        val hear = dbxItems.first { it.title == MIC_TEST }
+        com.metallic.chiaki.stream.WiredMicTest.stop(); hear.sub = MIC_TEST_SUB
+        debug(MIC_TEST, 0) { on ->
+            if (on == 1) com.metallic.chiaki.stream.WiredMicTest.start({ hear.sub = it }, { hear.v = 0 })
+            else { com.metallic.chiaki.stream.WiredMicTest.stop(); hear.sub = MIC_TEST_SUB }
+        }
         debug("Speaker: multiplayer controller buffer", df.multiPadLatencyIndex) { df.setInt("multiLatencyV2", it) }
         debug("Audio test: speaker layout sent at start", df.audioFullMode) { df.setInt("audioFullMode", it) }
         debug("Preview: see-through blur", df.seeThroughBlur) { df.setInt("seeThroughBlur", it) }

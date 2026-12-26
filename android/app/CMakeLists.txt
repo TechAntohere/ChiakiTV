@@ -38,6 +38,8 @@ add_library(chiaki-jni SHARED
         src/main/cpp/opus-decoder.h
         src/main/cpp/opus-decoder.c
         src/main/cpp/opus-encoder-jni.c
+        # a DualSense on a cable (dualsense/DualSenseUsb.kt)
+        src/main/cpp/dualsense-usb-jni.c
         # frame generation: Qualcomm's GL_QCOM_frame_extrapolation (stream/FrameGen.kt)
         src/main/cpp/frame-extrapolate-jni.c
         # PS5 menu music (snd0.at9): LibAtrac9 (MIT, Alex Barney; libatrac9/LICENSE) and its JNI wrapper

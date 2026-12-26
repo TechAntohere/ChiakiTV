@@ -26,8 +26,9 @@ import androidx.compose.ui.unit.dp
  * foreground).
  */
 internal object AppOpen {
-    /** Home's game list is there: the reveal starts (or after [READY_WAIT_MS] at most, e.g. no games at all). */
-    @Volatile var contentReady = false
+    /** Home's game list is there: the reveal starts (or after [READY_WAIT_MS] at most, e.g. no games at all).
+     *  On a phone PhoneHome says when: everything on show is in. */
+    var contentReady by mutableStateOf(false)
 
     /** Bumped each time the app comes to the foreground: the reveal plays again. */
     var generation by mutableIntStateOf(0)
@@ -70,7 +71,7 @@ internal fun Modifier.appOpenReveal(): Modifier = composed {
     LaunchedEffect(gen) {
         if (!enabled) return@LaunchedEffect
         // everything slides in together: hold (content hidden, background showing) until the game list is in
-        kotlinx.coroutines.withTimeoutOrNull(READY_WAIT_MS) {
+        kotlinx.coroutines.withTimeoutOrNull(if (PhoneUi.active) 3600L else READY_WAIT_MS) {
             while (!AppOpen.contentReady) kotlinx.coroutines.delay(16)
         }
         // the list just landed: its first frames lay out and decode the tiles. Start once those are drawn

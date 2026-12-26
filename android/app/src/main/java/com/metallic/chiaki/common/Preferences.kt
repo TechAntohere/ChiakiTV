@@ -178,8 +178,10 @@ class Preferences(context: Context)
 	val onScreenControlsEnabledKey get() = resources.getString(R.string.preferences_on_screen_controls_enabled_key)
 	var onScreenControlsEnabled
 		// off by default: Chiaki TV is played with a controller (Settings > Controls turns them on for touch)
-		get() = sharedPreferences.getBoolean(onScreenControlsEnabledKey, false)
-		set(value) { sharedPreferences.edit().putBoolean(onScreenControlsEnabledKey, value).apply() }
+		// a phone has its own, on by default: its controls hide by themselves while a controller is connected
+		get() = if(com.metallic.chiaki.cloudpadui.ui.PhoneUi.active) sharedPreferences.getBoolean("phone_on_screen_controls", true)
+			else sharedPreferences.getBoolean(onScreenControlsEnabledKey, false)
+		set(value) { sharedPreferences.edit().putBoolean(if(com.metallic.chiaki.cloudpadui.ui.PhoneUi.active) "phone_on_screen_controls" else onScreenControlsEnabledKey, value).apply() }
 
 	fun touchControlStyle(control: TouchControl) = TouchControlStyle(
 		sharedPreferences.getInt(
@@ -222,6 +224,11 @@ class Preferences(context: Context)
 		}.apply()
 	}
 
+	/** The phone's on-screen controller: 0 as on the DualSense, 1 the sticks under the thumbs. */
+	var phonePadLayout
+		get() = sharedPreferences.getInt("phone_pad_layout", 0)
+		set(value) { sharedPreferences.edit().putInt("phone_pad_layout", value).apply() }
+
 	val touchpadOnlyEnabledKey get() = resources.getString(R.string.preferences_touchpad_only_enabled_key)
 	var touchpadOnlyEnabled
 		get() = sharedPreferences.getBoolean(touchpadOnlyEnabledKey, false)
@@ -234,7 +241,8 @@ class Preferences(context: Context)
 
 	val motionEnabledKey get() = resources.getString(R.string.preferences_motion_enabled_key)
 	var motionEnabled
-		get() = sharedPreferences.getBoolean(motionEnabledKey, false)
+		// a phone's own gyro stands in for the controller's while none is connected, so it's on there
+		get() = sharedPreferences.getBoolean(motionEnabledKey, com.metallic.chiaki.cloudpadui.ui.PhoneUi.active)
 		set(value) { sharedPreferences.edit().putBoolean(motionEnabledKey, value).apply() }
 
 	/** Controller rumble + DualSense HD haptics during a stream (sidebar controller card). */
@@ -431,9 +439,9 @@ class Preferences(context: Context)
 		get() = sharedPreferences.getBoolean("top_bar_clock", true)
 		set(value) { sharedPreferences.edit().putBoolean("top_bar_clock", value).apply() }
 
-	/** Settings > Home: the clock in 24-hour time (false: 12-hour, as it always was) */
+	/** Settings > Home: the clock in 24-hour time (false: 12-hour) */
 	var clock24h: Boolean
-		get() = sharedPreferences.getBoolean("clock_24h", false)
+		get() = sharedPreferences.getBoolean("clock_24h", true)
 		set(value) { sharedPreferences.edit().putBoolean("clock_24h", value).apply() }
 
 	/** Settings > Home: AM / PM after the 12-hour time */

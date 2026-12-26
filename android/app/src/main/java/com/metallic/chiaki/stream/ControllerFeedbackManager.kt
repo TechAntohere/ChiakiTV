@@ -21,6 +21,7 @@ import android.os.VibratorManager
 import android.util.Log
 import android.view.InputDevice
 import android.view.MotionEvent
+import com.metallic.chiaki.dualsense.DualSenseUsb
 import com.metallic.chiaki.lib.RumbleEvent
 import com.metallic.chiaki.lib.LedColorEvent
 import com.metallic.chiaki.lib.PlayerIndexEvent
@@ -85,14 +86,15 @@ class ControllerFeedbackManager(private val context: Context)
 		set(value) { btStreamFeedback.controllerJackStateCallback = value }
 
 	/** Controller battery 0..100, or null if not known yet. See [DualSenseBtStreamFeedback.controllerBatteryPercent]. */
-	val controllerBatteryPercent: Int? get() = btStreamFeedback.controllerBatteryPercent
+	val controllerBatteryPercent: Int? get() = if(DualSenseUsb.holds) DualSenseUsb.battery else btStreamFeedback.controllerBatteryPercent
 
 	/** True once the BT feedback path has actually reached a DualSense. */
-	val isBluetoothControllerActive: Boolean get() = isBluetoothControllerOutputAvailable()
+	val isBluetoothControllerActive: Boolean get() = DualSenseUsb.holds || isBluetoothControllerOutputAvailable()
 
 	/** Play a short clip through the controller so a volume change can be heard. */
 	fun playVolumePreview(volumePercent: Int)
 	{
+		if(DualSenseUsb.volumeClick(null, volumePercent, headphone = DualSenseUsb.headphonesPlugged)) return
 		btStreamFeedback.feedPreviewTone(volumePercent)
 	}
 
@@ -111,21 +113,37 @@ class ControllerFeedbackManager(private val context: Context)
 			"controller_vibration_enabled" -> if(!feedbackPrefs.controllerVibrationEnabled)
 			{
 				cancelAllClassicRumbleStops()
+				DualSenseUsb.rumble(0, 0)
 				engineLifecycle.execute { btStreamFeedback.stopAllClassicRumble() }
 			}
 			"controller_trigger_effects_enabled" -> engineLifecycle.execute {
 				if(feedbackPrefs.controllerTriggerEffectsEnabled)
-					lastTriggerEvents.values.forEach { btStreamFeedback.handleTriggerEffects(it) }
+					lastTriggerEvents.values.forEach { if(it.pad != 0 || !DualSenseUsb.triggers(it)) btStreamFeedback.handleTriggerEffects(it) }
 				else
+				{
+					DualSenseUsb.triggers(null)
 					btStreamFeedback.clearTriggerEffects(true)
+				}
 			}
 		}
 	}
 	init { togglePrefs.registerOnSharedPreferenceChangeListener(toggleListener) }
 
+	/** A DualSense on a cable is player 1's: taken over from Android while the stream is on screen (DualSenseUsb). */
+	private val wiredListener: () -> Unit = { btStreamFeedback.wiredChanged() }
+	private val wiredJack: (Boolean) -> Unit = { plugged -> btStreamFeedback.controllerJackStateCallback?.invoke(plugged) }
+	init
+	{
+		DualSenseUsb.newStream()
+		DualSenseUsb.claim(this)
+		DualSenseUsb.listeners += wiredListener
+		DualSenseUsb.jackListener = wiredJack
+	}
+
 	fun onResume()
 	{
 		engineLifecycle.execute {
+			DualSenseUsb.holdForStream(context, this)
 			btStreamFeedback.onResume()
 			// back from a pause: the game's latest colour (held meanwhile) goes on again, unless the scene still holds
 			setLightbarHold(scene = null, paused = false)
@@ -139,6 +157,7 @@ class ControllerFeedbackManager(private val context: Context)
 		cancelPendingStop()
 		cancelAllClassicRumbleStops()
 		engineLifecycle.execute {
+			DualSenseUsb.release(this)
 			btStreamFeedback.stopAllClassicRumble()
 			btStreamFeedback.onPause()
 		}
@@ -156,22 +175,26 @@ class ControllerFeedbackManager(private val context: Context)
 		controllerJackStateCallback = null
 		togglePrefs.unregisterOnSharedPreferenceChangeListener(toggleListener)
 		onPause()
+		DualSenseUsb.listeners -= wiredListener
+		if(DualSenseUsb.jackListener === wiredJack) DualSenseUsb.jackListener = null   // the next stream may have its own there already
 		btStreamFeedback.release()
 	}
 
 	fun updateHeadphoneVolume(volumePercent: Int)
 	{
+		DualSenseUsb.headphoneVolume(null, volumePercent)
 		btStreamFeedback.updateHeadphoneVolume(volumePercent)
 	}
 
 	fun updateSpeakerVolume(volumePercent: Int)
 	{
+		DualSenseUsb.speakerVolume(null, volumePercent)
 		btStreamFeedback.updateSpeakerVolume(volumePercent)
 	}
 
 	/** One controller's volumes (Bluetooth [address]; null = every pad). */
-	fun updateSpeakerVolume(address: String?, volumePercent: Int) { btStreamFeedback.updateSpeakerVolume(address, volumePercent) }
-	fun updateHeadphoneVolume(address: String?, volumePercent: Int) { btStreamFeedback.updateHeadphoneVolume(address, volumePercent) }
+	fun updateSpeakerVolume(address: String?, volumePercent: Int) { DualSenseUsb.speakerVolume(address, volumePercent); btStreamFeedback.updateSpeakerVolume(address, volumePercent) }
+	fun updateHeadphoneVolume(address: String?, volumePercent: Int) { DualSenseUsb.headphoneVolume(address, volumePercent); btStreamFeedback.updateHeadphoneVolume(address, volumePercent) }
 
 	fun noteInputDevice(device: InputDevice?)
 	{
@@ -190,7 +213,7 @@ class ControllerFeedbackManager(private val context: Context)
         if(leftMotor == 0 && rightMotor == 0)
         {
             cancelClassicRumbleStop(event.pad)
-            btStreamFeedback.handleClassicRumble(event.pad, 0, 0)
+            classicRumble(event.pad, 0, 0)
             return
         }
         // HD haptics playing (real signal, not the silent stream of a PS4 game): the rumble plays with them
@@ -201,7 +224,7 @@ class ControllerFeedbackManager(private val context: Context)
             return
         }
         btStreamFeedback.noteRumble(event.pad, ignored = false)
-        if(btStreamFeedback.handleClassicRumble(event.pad, leftMotor, rightMotor))
+        if(classicRumble(event.pad, leftMotor, rightMotor))
         {
 			// the console sends rumble when it changes, not continuously: held until it says 0, or 5 s without a refresh
 			// (chiaki-dev-swift's RumbleMix.consoleHold) - 220 ms made every rumble a short blip
@@ -217,14 +240,19 @@ class ControllerFeedbackManager(private val context: Context)
 		)
     }
 
+	private fun classicRumble(pad: Int, left: Int, right: Int): Boolean =
+		(pad == 0 && DualSenseUsb.rumble(left, right)) || btStreamFeedback.handleClassicRumble(pad, left, right)
+
 	fun handleTriggerEffects(_event: TriggerEffectsEvent)
 	{
 		lastTriggerEvents[_event.pad] = _event
 		if(!feedbackPrefs.controllerTriggerEffectsEnabled)
 		{
+			DualSenseUsb.triggers(null)
 			btStreamFeedback.clearTriggerEffects(true)
 			return
 		}
+		if(_event.pad == 0 && DualSenseUsb.triggers(_event)) return
 		btStreamFeedback.handleTriggerEffects(_event)
 	}
 
@@ -235,6 +263,7 @@ class ControllerFeedbackManager(private val context: Context)
 		lastPlayerIndex[event.pad] = event.playerIndex
 		// A player-LED update is ordinary queued state. Restarting the BT writer here
 		// erased audio, trigger and visual state whenever the host repeated pad rows.
+		if(event.pad == 0 && DualSenseUsb.player(event.playerIndex)) return
 		btStreamFeedback.updatePlayerIndex(event.pad, event.playerIndex)
 	}
 
@@ -256,11 +285,13 @@ class ControllerFeedbackManager(private val context: Context)
 
 	fun handleHapticIntensity(intensity: Int)
 	{
+		DualSenseUsb.hapticIntensity(intensity)
 		btStreamFeedback.updateHapticIntensity(intensity)
 	}
 
 	fun handleTriggerIntensity(intensity: Int)
 	{
+		DualSenseUsb.triggerIntensity(intensity)
 		btStreamFeedback.updateTriggerIntensity(intensity)
 	}
 
@@ -272,6 +303,11 @@ class ControllerFeedbackManager(private val context: Context)
 	/** [pad]: whose controller the console meant these haptics for (lane type 2 + pad). */
 	fun handleHapticsFrame(data: ByteArray, nativeElapsedRealtimeNs: Long, pad: Int = 0)
     {
+        if(pad == 0 && DualSenseUsb.holds)
+        {
+            if(feedbackPrefs.controllerVibrationEnabled) DualSenseUsb.haptics(data)
+            return
+        }
         // Vibration off: feed silence rather than dropping frames — haptics share the BT audio report with
         // the controller speaker, so the stream must keep its cadence.
         if(!feedbackPrefs.controllerVibrationEnabled)
@@ -371,8 +407,11 @@ class ControllerFeedbackManager(private val context: Context)
 	fun getBluetoothStreamDebugSnapshot(): DualSenseBtStreamFeedback.BtHapticsDebugSnapshot =
 		btStreamFeedback.getBtHapticsDebugSnapshot()
 
-	fun clearAdaptiveTriggers(sendReport: Boolean = true): Boolean =
-		btStreamFeedback.clearTriggerEffects(sendReport)
+	fun clearAdaptiveTriggers(sendReport: Boolean = true): Boolean
+	{
+		val wired = DualSenseUsb.triggers(null)
+		return btStreamFeedback.clearTriggerEffects(sendReport) || wired
+	}
 
 	fun getFeedbackDeviceInfo(): List<FeedbackDeviceInfo>
 		= orderedFeedbackDevices().map { device ->
@@ -1020,7 +1059,7 @@ class ControllerFeedbackManager(private val context: Context)
 	{
 		cancelClassicRumbleStop(pad)
 		val stop = Runnable {
-			btStreamFeedback.handleClassicRumble(pad, 0, 0)
+			classicRumble(pad, 0, 0)
 			pendingClassicStops.remove(pad)
 		}
 		pendingClassicStops[pad] = stop

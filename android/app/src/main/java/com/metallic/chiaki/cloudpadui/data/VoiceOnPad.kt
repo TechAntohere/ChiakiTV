@@ -67,7 +67,7 @@ object VoiceOnPad {
     }
 
     /** A DualSense is connected to send the voice to. */
-    fun padConnected(): Boolean = app?.let { runCatching { com.metallic.chiaki.stream.DualSenseAddresses.connected(it).isNotEmpty() }.getOrDefault(false) } ?: false
+    fun padConnected(): Boolean = com.metallic.chiaki.dualsense.DualSenseUsb.holds || app?.let { runCatching { com.metallic.chiaki.stream.DualSenseAddresses.connected(it).isNotEmpty() }.getOrDefault(false) } ?: false
 
     private fun active(): Boolean = enabled && !headphones() && padConnected()
 

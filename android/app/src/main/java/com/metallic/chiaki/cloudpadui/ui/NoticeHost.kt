@@ -55,7 +55,8 @@ fun NoticeHost(modifier: Modifier = Modifier) {
         visible = visible,
         // under the profile picture: Home's top bar is 26 dp from the top, the avatar 44 dp tall, 36 dp side margin;
         // 26 dp under it (12 sat too close to the top bar)
-        modifier = modifier.padding(top = 96.dp, end = 36.dp),
+        // on a phone at the top, as wide as the screen allows
+        modifier = modifier.padding(top = LocalPhone.current?.let { if (it.wide) maxOf(16.dp, it.top + 6.dp) else it.pageTop + 2.dp } ?: 96.dp, start = byPhone(0.dp, 20.dp), end = byPhone(36.dp, 20.dp)),
         enter = slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(260)),
         exit = slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(240))
     ) {
@@ -66,25 +67,27 @@ fun NoticeHost(modifier: Modifier = Modifier) {
 /** Same footprint and look as the sidebar's controller card: battery ring with the pad, title, one line of detail. */
 @Composable
 private fun NoticeCard(n: Notice) {
+    val phone = LocalPhone.current != null
     Row(
-        Modifier.width(408.dp).height(92.dp).clip(RoundedCornerShape(16.dp)).background(Palette.Card).padding(14.dp),
+        (if (phone) Modifier.widthIn(max = 360.dp).fillMaxWidth().height(72.dp).phoneLift(16.dp, 14.dp) else Modifier.width(408.dp).height(92.dp))
+            .clip(RoundedCornerShape(16.dp)).background(Palette.Card).then(if (phone) Modifier.phoneEdge(16.dp) else Modifier).padding(if (phone) 12.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // the sidebar controller card's battery ring: green, yellow while charging, red when low
+        // the sidebar controller card's battery ring: green, blue on a cable or while charging, red when low
         val full = (n.pct ?: 0) >= 100
-        val ring = when { n.alert -> Palette.Red; n.charging && !full -> Palette.Plus; else -> Palette.Green }
-        if (n.icon != null) Box(Modifier.size(64.dp).clip(RoundedCornerShape(50))
+        val ring = when { n.alert -> Palette.Red; n.wired || n.charging && !full -> Palette.Charging; else -> Palette.Green }
+        if (n.icon != null) Box(Modifier.size(if (phone) 46.dp else 64.dp).clip(RoundedCornerShape(50))
             .background(if (n.alert) Palette.Red.copy(alpha = 0.25f) else Color(0x1FFFFFFF)), contentAlignment = Alignment.Center) {
-            Icon(painterResource(n.icon), null, Modifier.size(30.dp), tint = Color(0xFFECEEF2))
-        } else Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+            Icon(painterResource(n.icon), null, Modifier.size(if (phone) 22.dp else 30.dp), tint = Color(0xFFECEEF2))
+        } else Box(Modifier.size(if (phone) 46.dp else 64.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val sw = 2.4.dp.toPx(); val pad = sw / 2
                 val arc = Size(size.width - sw, size.height - sw)
                 drawArc(Color(0x1FFFFFFF), -90f, 360f, false, style = Stroke(sw), topLeft = Offset(pad, pad), size = arc)
                 drawArc(ring, -90f, 360f * (n.pct ?: 100) / 100f, false, style = Stroke(sw, cap = StrokeCap.Round), topLeft = Offset(pad, pad), size = arc)
             }
-            Icon(painterResource(if (n.edge) Ic.dualsenseEdge else Ic.dualsense), null, Modifier.size(34.dp), tint = Color(0xFFECEEF2))
+            Icon(painterResource(if (n.edge) Ic.dualsenseEdge else Ic.dualsense), null, Modifier.size(if (phone) 25.dp else 34.dp), tint = Color(0xFFECEEF2))
         }
         Column(Modifier.weight(1f)) {
             Text(n.title, style = MaterialTheme.typography.titleMedium, color = Palette.Text, maxLines = 1)

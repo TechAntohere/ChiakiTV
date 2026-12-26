@@ -20,6 +20,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -118,7 +119,8 @@ object ControllerTips {
             setContent {
                 CloudPadTheme { DesignScale {
                     CompositionLocalProvider(LocalContentColor provides Palette.Text) {
-                        TipsPanel(if (includeBluetooth) PAGES + BLUETOOTH_PAGE else PAGES, onDone = { d.dismiss() })
+                        if (LocalPhone.current != null) PhoneTips(PHONE_PAGES + (if (includeBluetooth) listOf(BLUETOOTH_PAGE) else emptyList()), onDone = { d.dismiss() })
+                        else TipsPanel(if (includeBluetooth) PAGES + BLUETOOTH_PAGE else PAGES, onDone = { d.dismiss() })
                     }
                 } }
             }
@@ -131,9 +133,9 @@ object ControllerTips {
             setWindowAnimations(com.pylux.stream.R.style.PopupFade)
             WindowCompat.setDecorFitsSystemWindows(this, false)
             WindowInsetsControllerCompat(this, decorView).apply {
-                hide(WindowInsetsCompat.Type.systemBars())
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
+            PhoneUi.bars(this)
         }
         d.setCancelable(true)
         d.setOnDismissListener {
@@ -228,6 +230,135 @@ private val BLUETOOTH_PAGE = Page("Your DualSense",
         Tip(listOf(Key.Glyph(Ic.ctlLightbar)), "Lightbar colour, player lights and battery"),
     ))
 
+/** On a phone: how the screens work by touch, then the pages about streaming and the controller. */
+private val PHONE_PAGES = listOf(
+    Page("Welcome to Chiaki TV", "Everything works by touch, and with your controller once it's connected.", listOf(
+        Tip(listOf(Key.Label("Tap")), "Your picture, top right: profiles, friends, controllers and settings"),
+        Tip(listOf(Key.Label("Tap")), "A game on Home to play it. On Cloud, a game to bring it up, then Stream"),
+        Tip(listOf(Key.Label("Hold")), "A cloud game to remove it from the list, a console to wake or remove it"),
+        Tip(listOf(Key.Label("Turn")), "Hold the phone sideways for one row of games over the full art"),
+    )),
+    Page("With a controller", null, listOf(
+        Tip(listOf(Key.Glyph(Ic.psCross)), "Select"),
+        Tip(listOf(Key.Glyph(Ic.psCircle)), "Back"),
+        Tip(listOf(Key.Label("L1"), Key.Label("R1")), "Switch between Home, Remote Play and Cloud"),
+        Tip(listOf(Key.Glyph(Ic.psTriangle)), "Search your cloud games"),
+        Tip(listOf(Key.Label("PS")), "Side menu here, stream menu while you play"),
+    )),
+) + PAGES.filter { it.title == "While streaming" || it.title == "Controllers and co-op" || it.title == "Wireless DualSense Features" || it === TRIGGER_PAGE }
+
+/** The tips on a phone: one page at a time in a card, the controller over the ones about its buttons. */
+@Composable
+private fun PhoneTips(pages: List<Page>, onDone: () -> Unit) {
+    var index by remember { mutableIntStateOf(0) }
+    val onTest = index == pages.size
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val test = remember { ConnectionTestUi(context) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(onTest) { if (onTest && test.result == null && !test.running) test.start(scope) }
+    val next = remember { FocusRequester() }
+    LaunchedEffect(index, test.running, PhoneUi.touching) { if (!PhoneUi.touching) runCatching { next.requestFocus() } }
+    val page = pages.getOrNull(index)
+    val withPad = page != null && page.tips.any { buttonsOf(it).isNotEmpty() }
+    // the tip pointed at, in turn
+    var active by remember { mutableIntStateOf(0) }
+    LaunchedEffect(index) { active = 0; val n = page?.tips?.size ?: 0; while (n > 1 && withPad) { kotlinx.coroutines.delay(2500); active = (active + 1) % n } }
+    androidx.activity.compose.BackHandler(index > 0) { index-- }
+    val wide = LocalPhone.current?.wide == true
+    Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
+        Column(Modifier.popupCard(430.dp, phoneMax = if (wide) 760.dp else 430.dp, scroll = false)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(page?.title ?: "Test your connection", Modifier.weight(1f), style = phoneText(20f, 27f, 500))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { repeat(pages.size + 1) { i ->
+                    Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(if (i == index) Palette.Text else Color(0x40FFFFFF))) } }
+            }
+            val pad: @Composable () -> Unit = {
+                val points = page?.tips?.getOrNull(active)?.let(::buttonsOf).orEmpty().mapNotNull { FRONT_POINTS[it] }
+                androidx.compose.foundation.Image(painterResource(com.pylux.stream.R.drawable.tips_front_white), "DualSense", contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    modifier = Modifier.width(210.dp).aspectRatio(1250f / 881f).drawWithContent {
+                        drawContent()
+                        points.forEach { p -> val at = Offset(p.x * size.width, p.y * size.height)
+                            drawCircle(Color(0x33FFFFFF), 13.dp.toPx(), at); drawCircle(Color.White, 10.dp.toPx(), at, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())) }
+                    })
+            }
+            val body: @Composable (Modifier) -> Unit = { m ->
+                if (page == null) Box(m.padding(top = 10.dp)) { ConnectionTestBody(test, intro = test.result == null) }
+                else if (page === TRIGGER_PAGE) PhoneTriggerPage(wide, m.padding(top = 8.dp))
+                else Column(m.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(if (wide) 2.dp else 6.dp)) {
+                    page.intro?.let { Text(it, Modifier.padding(bottom = 4.dp), style = phoneText(14f, 20f, 400, Palette.Text2)) }
+                    val keysW = page.tips.maxOf { t -> t.keys.sumOf { keyWidth(it).toDouble() } + 6.0 * (t.keys.size - 1) }.dp + 12.dp
+                    page.tips.forEachIndexed { i, tip ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = if (wide) 3.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.width(keysW), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { tip.keys.forEach { KeyChip(it, withPad && i == active) } }
+                            Text(tip.text, style = phoneText(14f, 19f))
+                        }
+                    }
+                }
+            }
+            // only the page scrolls, when it's taller than the screen has room for: the buttons are always there
+            val pageScroll = remember(index) { androidx.compose.foundation.ScrollState(0) }
+            Column(Modifier.weight(1f, fill = false).verticalScroll(pageScroll)) {
+            if (withPad && wide) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) { body(Modifier.weight(1f)); pad() }
+            else { if (withPad) Box(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), contentAlignment = Alignment.Center) { pad() }; body(Modifier.fillMaxWidth()) }
+            }
+            Row(Modifier.padding(top = if (wide) 12.dp else 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PhoneButton(when { !onTest || test.running -> "Skip"; else -> "Test again" }, Modifier.weight(1f)) {
+                    if (!onTest) onDone() else if (test.running) { test.cancel(); onDone() } else test.start(scope) }
+                PhoneButton(when { !onTest -> "Next"; test.running -> "Testing…"; else -> "Got it" }, Modifier.weight(1f).focusRequester(next), solid = true) {
+                    if (!onTest) index++ else if (!test.running) onDone() }
+            }
+        }
+    }
+}
+
+/** "Try the triggers" on a phone: the controller from above, its triggers and bars following yours, and the effect's choices
+ *  (beside it held sideways, under it upright). */
+@Composable
+private fun PhoneTriggerPage(wide: Boolean, modifier: Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val t = remember { TriggerTry() }
+    DisposableEffect(Unit) {
+        TriggerInput.used = true
+        TriggerInput.onBumper = { d -> t.side = SIDE_ORDER[(SIDE_ORDER.indexOf(t.side) + d).coerceIn(0, 2)] }
+        // leaving the page takes the effect off
+        onDispose { TriggerInput.onBumper = null; com.metallic.chiaki.stream.ControllerTests.clearTriggers() }
+    }
+    LaunchedEffect(Unit) {
+        launch {
+            while (true) {
+                t.hasPad = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.metallic.chiaki.stream.ControllerTests.hasPad(context)
+                }
+                kotlinx.coroutines.delay(1000)
+            }
+        }
+        snapshotFlow { listOf(t.side, t.mode, t.vals.toMap(), t.hasPad) }.collect { t.send(context) }
+    }
+    val look: @Composable (Modifier) -> Unit = { m ->
+        Column(m, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TopTriggers(Modifier, 230.dp)
+            PressBar("L2", { TriggerInput.l2 }, t.side != 1)
+            PressBar("R2", { TriggerInput.r2 }, t.side != 0)
+            Text(if (t.hasPad) TRIGGER_PAGE.intro.orEmpty() else "Connect a DualSense over Bluetooth to feel the effects.",
+                style = phoneText(12.5f, 17f, 400, Palette.Text2), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
+    val choices: @Composable (Modifier) -> Unit = { m ->
+        Column(m) {
+            Row { SIDE_ORDER.forEach { i -> TryChip(listOf("L2", "R2", "Both")[i], t.side == i, true, Modifier.weight(1f)) { t.side = i } } }
+            // four across don't fit held upright
+            TRY_MODES.indices.chunked(if (wide) 4 else 2).forEach { row ->
+                Row { row.forEach { i -> TryChip(TRY_MODES[i].label, t.mode == i, true, Modifier.weight(1f)) { t.pickMode(i) } } }
+            }
+            // always three rows' room: the card keeps its height whatever the mode
+            val ps = TRY_MODES[t.mode].params
+            for (k in 0 until 3) { val p = ps.getOrNull(k); if (p != null) TrySlider(p, t, true) else Spacer(Modifier.height(44.dp)) }
+        }
+    }
+    if (wide) Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) { choices(Modifier.weight(1f)); look(Modifier.width(250.dp)) }
+    else Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) { look(Modifier.fillMaxWidth()); choices(Modifier.fillMaxWidth()) }
+}
+
 /** The card's tips column (the controller has the rest of the card, on the right). */
 private val TIPS_W = 520.dp
 /** The controller drawing's width in the card (its height follows the art: 1467 x 816). */
@@ -294,7 +425,20 @@ private fun buttonsOf(tip: Tip): List<String> = tip.keys.flatMap { k ->
 }.distinct()
 
 /** The connected DualSense's colour as one of the drawing's six (others: white for now; camo comes later). */
-private fun padArt(): Int = when (padColor()) {
+private fun padArt(): Int = padArtOf(padColor())
+
+/** The DualSense from the front with its light bar dark ([PadFront] lights it), in the shell colour [name] (as the controller gives it; unknown ones: white). */
+internal fun padFrontOf(name: String?): Int = when (shellOf(name)) {
+    "black" -> com.pylux.stream.R.drawable.pad_front_black
+    "red" -> com.pylux.stream.R.drawable.pad_front_red
+    "pink" -> com.pylux.stream.R.drawable.pad_front_pink
+    "purple" -> com.pylux.stream.R.drawable.pad_front_purple
+    "blue" -> com.pylux.stream.R.drawable.pad_front_blue
+    else -> com.pylux.stream.R.drawable.pad_front_white
+}
+
+/** The DualSense from above, in the shell colour [name]. */
+private fun padArtOf(name: String?): Int = when (shellOf(name)) {
     "black" -> com.pylux.stream.R.drawable.tips_ds_black
     "red" -> com.pylux.stream.R.drawable.tips_ds_red
     "pink" -> com.pylux.stream.R.drawable.tips_ds_pink
@@ -304,7 +448,11 @@ private fun padArt(): Int = when (padColor()) {
 }
 
 private fun padColor(): String {
-    val c = com.metallic.chiaki.cloudpadui.data.ControllerDevices.lastDualSense?.shellColorName?.lowercase().orEmpty()
+    return shellOf(com.metallic.chiaki.cloudpadui.data.ControllerDevices.lastDualSense?.shellColorName)
+}
+
+private fun shellOf(name: String?): String {
+    val c = name?.lowercase().orEmpty()
     return listOf("black", "red", "pink", "purple", "blue").firstOrNull { it in c } ?: "white"
 }
 
@@ -369,12 +517,12 @@ private fun TipsPanel(pages: List<Page>, onDone: () -> Unit) {
     LaunchedEffect(onTrigger) {
         if (!onTrigger) return@LaunchedEffect
         TriggerInput.used = true
-        // whether a Bluetooth DualSense is there to feel it (the note shows otherwise); polled, pads come and go
+        // whether a DualSense is there to feel it (the note shows otherwise); polled, pads come and go
         launch {
             while (true) {
                 // off the main thread: it hashes every paired Bluetooth address (a hitch each second while scrolling)
                 tryT.hasPad = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    runCatching { com.metallic.chiaki.stream.DualSenseAddresses.connected(context).isNotEmpty() }.getOrDefault(false)
+                    com.metallic.chiaki.stream.ControllerTests.hasPad(context)
                 }
                 kotlinx.coroutines.delay(1000)
             }
@@ -771,7 +919,7 @@ private fun TryChip(text: String, selected: Boolean, interactive: Boolean, modif
         Surface(
             onClick = onClick,
             // the page under another (drawn at alpha 0) takes neither focus nor taps
-            modifier = Modifier.fillMaxWidth().padding(5.dp).then(if (interactive) Modifier.tap(onClick) else Modifier)
+            modifier = Modifier.fillMaxWidth().padding(byPhone(5.dp, 4.dp)).then(if (interactive) Modifier.tap(onClick) else Modifier)
                 .focusProperties { canFocus = interactive }
                 .onFocusChanged { focused = it.isFocused },
             shape = ClickableSurfaceDefaults.shape(shape),
@@ -785,11 +933,11 @@ private fun TryChip(text: String, selected: Boolean, interactive: Boolean, modif
                 focusedBorder = Border(androidx.compose.foundation.BorderStroke(1.dp, Color.Transparent), shape = shape)),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f)
         ) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
-                Text(text, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
+            Box(Modifier.fillMaxWidth().padding(horizontal = byPhone(8.dp, 4.dp), vertical = byPhone(12.dp, 7.dp)), contentAlignment = Alignment.Center) {
+                Text(text, style = if (LocalPhone.current != null) phoneText(13f, 17f, 500, Color.Unspecified) else MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
             }
         }
-        PsFocusRing(focused, 15.dp, inset = 5.dp)
+        PsFocusRing(focused, 15.dp, inset = byPhone(5.dp, 4.dp))
     }
 }
 
@@ -806,7 +954,7 @@ private fun TrySlider(param: String, t: TriggerTry, interactive: Boolean) {
     Box(contentAlignment = Alignment.Center) {
         Surface(
             onClick = {},
-            modifier = Modifier.fillMaxWidth().padding(5.dp)
+            modifier = Modifier.fillMaxWidth().padding(byPhone(5.dp, 4.dp))
                 .focusProperties { canFocus = interactive }
                 .onFocusChanged { focused = it.isFocused; if (!it.isFocused) raised = false }
                 .onPreviewKeyEvent { e ->
@@ -820,9 +968,9 @@ private fun TrySlider(param: String, t: TriggerTry, interactive: Boolean) {
                 contentColor = Palette.Text, focusedContentColor = Palette.Text),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f)
         ) {
-            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(paramLabel(param), style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(110.dp))
-                BoxWithConstraints(Modifier.weight(1f).height(56.dp)
+            Row(Modifier.fillMaxWidth().height(byPhone(56.dp, 36.dp)).padding(horizontal = byPhone(18.dp, 12.dp)), verticalAlignment = Alignment.CenterVertically) {
+                Text(paramLabel(param), style = if (LocalPhone.current != null) phoneText(13f, 17f, 500, Color.Unspecified) else MaterialTheme.typography.titleMedium, modifier = Modifier.width(byPhone(110.dp, 76.dp)))
+                BoxWithConstraints(Modifier.weight(1f).height(byPhone(56.dp, 36.dp))
                     .pointerInput(param, interactive) { if (!interactive) return@pointerInput; detectTapGestures { o -> setTo(kotlin.math.round(o.x / size.width * max).toInt()) } }
                     .pointerInput(param, interactive) { if (!interactive) return@pointerInput; detectHorizontalDragGestures { change, _ -> setTo(kotlin.math.round(change.position.x / size.width * max).toInt()) } },
                     contentAlignment = Alignment.CenterStart) {
@@ -832,7 +980,7 @@ private fun TrySlider(param: String, t: TriggerTry, interactive: Boolean) {
                     textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(52.dp))
             }
         }
-        PsFocusRing(focused, 17.dp, inset = 5.dp)
+        PsFocusRing(focused, 17.dp, inset = byPhone(5.dp, 4.dp))
     }
 }
 
@@ -868,11 +1016,11 @@ private fun TriggerArt(t: TriggerTry, modifier: Modifier = Modifier) {
  *  as it's pressed: [TiltedTrigger]), the body (filled in under the bumpers), the bumpers (12 px down while held), and the shell's lip
  *  just below them on top, so a pressed bumper sinks in. Crops: (x, y, w, h) in art px. */
 @Composable
-private fun TopTriggers(modifier: Modifier) {
+private fun TopTriggers(modifier: Modifier, width: Dp = 440.dp) {
     val art = remember { topLayers() }
     val b1 by androidx.compose.animation.core.animateFloatAsState(if (TriggerInput.l1) 1f else 0f, androidx.compose.animation.core.tween(70), label = "tipsL1")
     val b2 by androidx.compose.animation.core.animateFloatAsState(if (TriggerInput.r1) 1f else 0f, androidx.compose.animation.core.tween(70), label = "tipsR1")
-    BoxWithConstraints(modifier.requiredWidth(440.dp).aspectRatio(1100f / 612f)) {
+    BoxWithConstraints(modifier.requiredWidth(width).aspectRatio(1100f / 612f)) {
         val k = maxWidth / 1100f
         @Composable
         fun layer(res: Int, x: Int, y: Int, w: Int, h: Int, desc: String? = null, dy: () -> Float = { 0f }) =

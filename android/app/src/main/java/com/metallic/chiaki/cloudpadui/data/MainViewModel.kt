@@ -225,7 +225,7 @@ class MainViewModel(val database: AppDatabase, val preferences: Preferences): Vi
 
 			if(localData == null) return
 
-			val (discoveredRaw, manual, registeredHosts) = localData
+			val (discoveredRaw, manualSaved, registeredHosts) = localData
 
 			// Build PSN nickname -> duid map for enriching discovered hosts
 			// Matches Qt: psn_nickname_hosts lookup at qmlbackend.cpp line 855-858. Names compare trimmed and
@@ -283,6 +283,11 @@ class MainViewModel(val database: AppDatabase, val preferences: Preferences): Vi
 				now - lastSeenAt > grace
 			}
 			val discovered = discoveredHostCache.values.map { it.first }
+			// a console saved by its address that is found on this network too: the found one, which knows if it rests
+			val manual = manualSaved.filter { m ->
+				val mac = m.registeredHost?.serverMac
+				discovered.none { it.host == m.host || (mac != null && it.registeredHost?.serverMac == mac) }
+			}
 
 			// Build a set of locally discovered nicknames
 			val discoveredNicknames = discovered.mapNotNull { it.name }.toSet()
@@ -405,8 +410,7 @@ class MainViewModel(val database: AppDatabase, val preferences: Preferences): Vi
 	/** Settings > a console card's Remove console: this device forgets the console's link. */
 	fun deleteRegisteredHost(host: RegisteredHost)
 	{
-		database.registeredHostDao()
-			.delete(host)
+		database.removeLinked(host.serverMac)
 			.onErrorComplete()
 			.subscribeOn(Schedulers.io())
 			.subscribe()

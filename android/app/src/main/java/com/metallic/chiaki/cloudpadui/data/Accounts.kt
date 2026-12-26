@@ -144,11 +144,17 @@ object Accounts {
         save(ctx)
     }
 
-    /** Signed out: the consoles on this device stay that account's. Main thread, before its id is forgotten. */
+    /** Signed out: that account leaves the list with its saved sign-in (it used to stay, offered as one to switch to). The
+     *  consoles on this device stay its own for when it signs in again. Main thread, before its id is forgotten. */
     fun signedOut(ctx: Context) {
         val profiles = ctx.getSharedPreferences(com.metallic.chiaki.common.PROFILES_PREFS, Context.MODE_PRIVATE)
         if (mainId.isNotBlank() && !profiles.contains("db_$mainId"))
             profiles.edit().putString("db_$mainId", com.metallic.chiaki.common.activeDatabaseName(ctx)).apply()
+        if (mainId.isNotBlank()) {
+            prefs(ctx).edit().remove("npsso_$mainId").apply()
+            accounts = accounts.filterNot { it.accountId == mainId }
+            save(ctx)
+        }
         mainId = ""
         resetProfileData(ctx)
     }
@@ -183,6 +189,9 @@ object Accounts {
     }
 
     fun isMain(a: PsnAccount) = a.accountId == mainId
+
+    /** An account is signed in now. Others may still be saved on this device after signing out. */
+    val signedIn: Boolean get() = mainId.isNotBlank()
 
     fun accountFor(descriptor: String): PsnAccount? =
         assignments[descriptor]?.let { id -> accounts.firstOrNull { it.accountId == id } }

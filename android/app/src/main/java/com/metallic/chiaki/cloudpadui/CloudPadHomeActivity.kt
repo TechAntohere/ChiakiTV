@@ -74,6 +74,7 @@ class CloudPadHomeActivity : ComponentActivity() {
                 com.metallic.chiaki.cloudpadui.data.InputGate.noteBlockedPress()
             return true
         }
+        com.metallic.chiaki.cloudpadui.ui.PhoneUi.leaveTouchMode(window, event)
         // nothing in the window holds focus (e.g. Sony's sign-in WebView had it and was removed): keys reached no one
         // and every controller looked dead. Give it back to the Compose root first.
         if (currentFocus == null) {
@@ -107,6 +108,7 @@ class CloudPadHomeActivity : ComponentActivity() {
 
     override fun onPause() {
         padNavigator.reset()
+        letGoOfWiredPad()
         super.onPause()
     }
 
@@ -126,6 +128,13 @@ class CloudPadHomeActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         com.metallic.chiaki.cloudpadui.ui.SystemBlur.init(this)
         com.metallic.chiaki.cloudpadui.data.DebugFlags.init(this)
+        // a phone: its own layout, both ways up; a TV and a tablet stay sideways
+        com.metallic.chiaki.cloudpadui.ui.PhoneUi.init(this)
+        com.metallic.chiaki.cloudpadui.ui.PhoneUi.orient(this)
+        if (com.metallic.chiaki.cloudpadui.ui.PhoneUi.active && android.os.Build.VERSION.SDK_INT >= 30)
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
         // the screen's highest refresh rate for Home (the Tab S9's 120 Hz): Samsung's adaptive mode let it drop to 60 Hz
         // while nothing was touched, and the wave's motion showed it. Same resolution only; never on a TV, where a mode
         // change blanks the screen for a moment (and they run at 60 anyway)
@@ -182,8 +191,7 @@ class CloudPadHomeActivity : ComponentActivity() {
                 recreate()
             }
         )
-        // controller tips: About -> Tips, and once on the very first launch (after Home has drawn)
-        Settings.item("abt", 2).action = { com.metallic.chiaki.cloudpadui.ui.ControllerTips.show(this) }
+        // controller tips: About -> Tips (Settings.bindPopups), and once on the very first launch (after Home has drawn)
         window.decorView.postDelayed({
             if (!isFinishing && !isDestroyed) {
                 // nobody signed in (new user): the QR sign-in follows the tips (or comes straight away once they've
@@ -231,6 +239,11 @@ class CloudPadHomeActivity : ComponentActivity() {
         // a new Home has no popup over it: one left open on the Home before would keep the selector to itself
         com.metallic.chiaki.cloudpadui.ui.ActiveGlide.popup = null
         setContent {
+            // Debug "Phone layout" switches live
+            LaunchedEffect(com.metallic.chiaki.cloudpadui.data.DebugFlags.phoneLayout) {
+                com.metallic.chiaki.cloudpadui.ui.PhoneUi.init(this@CloudPadHomeActivity)
+                com.metallic.chiaki.cloudpadui.ui.PhoneUi.orient(this@CloudPadHomeActivity)
+            }
             val hosts by viewModel.displayHosts.observeAsState(emptyList())
             // Home lists this profile's consoles only (registered in its database, or added by hand): consoles merely
             // seen on the network / the PSN account are offered in Add a console, else every profile showed the same PS5
@@ -379,9 +392,11 @@ class CloudPadHomeActivity : ComponentActivity() {
     private fun goImmersive() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
+        // a phone keeps its status and navigation bars
+        com.metallic.chiaki.cloudpadui.ui.PhoneUi.homeFront = true
+        com.metallic.chiaki.cloudpadui.ui.PhoneUi.bars(window)
     }
 
     // Android 12+: DualSense lights / battery / jack / haptics need BLUETOOTH_CONNECT. The stream used to be the only
@@ -461,6 +476,7 @@ class CloudPadHomeActivity : ComponentActivity() {
 
     override fun onDestroy() {
         com.metallic.chiaki.cloudpadui.ui.ControllerTips.abandon(this)
+        if (usbWatched) { usbWatched = false; runCatching { unregisterReceiver(usbPlugged) } }
         if (this::controllerStatusMonitor.isInitialized) controllerStatusMonitor.close()
         // only if this is still the screen that opened it: after a profile switch the new Home has started by now, and the
         // old one closing took its push connection down (no invitations until the app was reopened)
@@ -474,6 +490,62 @@ class CloudPadHomeActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         cloudLaunchOpening = false
+        // a stream's menu had them open over the stream
+        Settings.bindPopups(this)
+        com.metallic.chiaki.dualsense.DualSenseUsb.askPermission(this)
+        holdWiredPad()
+        if (!usbWatched) {
+            usbWatched = true
+            androidx.core.content.ContextCompat.registerReceiver(this, usbPlugged,
+                android.content.IntentFilter(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+        }
+    }
+
+    /** A DualSense on the cable is the app's while Home is on screen, as in a stream: lights, triggers, its battery. */
+    private var wiredHold: kotlinx.coroutines.Job? = null
+    private val wiredLights: () -> Unit = {
+        com.metallic.chiaki.dualsense.DualSenseUsb.address?.let { com.metallic.chiaki.stream.HomeLightbar.show(this, it, 1, resend = false) }
+    }
+
+    private fun holdWiredPad() {
+        val usb = com.metallic.chiaki.dualsense.DualSenseUsb
+        usb.listeners += wiredLights
+        usb.homeShown()
+        val tv = com.metallic.chiaki.cloudpadui.data.Device.isTv(this)
+        wiredHold?.cancel()
+        wiredHold = lifecycleScope.launch {
+            while (true) {
+                val typing = tv && android.view.inspector.WindowInspector.getGlobalWindowViews().lastOrNull { it.hasWindowFocus() }
+                    ?.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == true
+                // Android doesn't see this pad's presses: the screen stays on while they come, then its own timeout runs
+                stayOn(usb.holds && android.os.SystemClock.elapsedRealtime() - usb.pressedAt < 60_000L)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { usb.homeTick(applicationContext, typing) } }
+                kotlinx.coroutines.delay(1000)
+            }
+        }
+    }
+
+    private var stayingOn = false
+    private fun stayOn(on: Boolean) {
+        if (on == stayingOn) return
+        stayingOn = on
+        val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        if (on) window.addFlags(flag) else window.clearFlags(flag)
+    }
+
+    private fun letGoOfWiredPad() {
+        wiredHold?.cancel(); wiredHold = null
+        stayOn(false)
+        com.metallic.chiaki.dualsense.DualSenseUsb.listeners -= wiredLights
+        com.metallic.chiaki.dualsense.DualSenseUsb.release(com.metallic.chiaki.dualsense.DualSenseUsb.HOME)
+    }
+
+    /** A DualSense plugged in while Home is open: Android asks whether the app may use all of it. */
+    private var usbWatched = false
+    private val usbPlugged = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: Intent) {
+            if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) com.metallic.chiaki.dualsense.DualSenseUsb.askPermission(this@CloudPadHomeActivity)
+        }
     }
 
     /**
@@ -489,7 +561,9 @@ class CloudPadHomeActivity : ComponentActivity() {
         lifecycleScope.launch {
             // the PS5 launch transition: Home's frame as it is now and the game tile's centre, for the stream screen
             // to reveal the launch scene out of (Android 13+, the TV too; older ones fade the scene in over the frame)
-            val from = captureLaunchFrom(ripple = com.metallic.chiaki.cloudpadui.ui.Ps5LaunchRipple.supported ||
+            // a phone held upright: the stream opens sideways, so Home's frame can't carry over; it fades in
+            val upright = com.metallic.chiaki.cloudpadui.ui.PhoneUi.upright(this@CloudPadHomeActivity)
+            val from = if (upright) null else captureLaunchFrom(ripple = com.metallic.chiaki.cloudpadui.ui.Ps5LaunchRipple.supported ||
                 com.metallic.chiaki.cloudpadui.data.DebugFlags.glLaunchRipple)
             com.metallic.chiaki.cloudpadui.ui.LaunchOrigin.put(from)
             kotlinx.coroutines.withTimeoutOrNull(1_200) {
@@ -514,7 +588,7 @@ class CloudPadHomeActivity : ComponentActivity() {
             // a TV: no window animation at all (see noStreamWindowAnimation)
             // the launch transition starts on Home's own frame: no window animation either
             @Suppress("DEPRECATION") overridePendingTransition(
-                if (from != null || target.imageKey != null || com.metallic.chiaki.cloudpadui.data.Device.isTv(this@CloudPadHomeActivity)) 0
+                if (from != null || (target.imageKey != null && !upright) || com.metallic.chiaki.cloudpadui.data.Device.isTv(this@CloudPadHomeActivity)) 0
                 else com.pylux.stream.R.anim.cloud_launch_fade_in, 0)
         }
     }
@@ -659,11 +733,13 @@ class CloudPadHomeActivity : ComponentActivity() {
         if (cloudLaunchOpening) return
         cloudLaunchOpening = true
         lifecycleScope.launch {
+            val upright = com.metallic.chiaki.cloudpadui.ui.PhoneUi.upright(this@CloudPadHomeActivity)
             com.metallic.chiaki.cloudpadui.ui.LaunchOrigin.put(
-                captureLaunchFrom(ripple = quick && (com.metallic.chiaki.cloudpadui.ui.Ps5LaunchRipple.supported ||
+                if (upright) null else captureLaunchFrom(ripple = quick && (com.metallic.chiaki.cloudpadui.ui.Ps5LaunchRipple.supported ||
                     com.metallic.chiaki.cloudpadui.data.DebugFlags.glLaunchRipple)))
             startActivity(intent)
-            noStreamWindowAnimation()
+            @Suppress("DEPRECATION")
+            if (upright) overridePendingTransition(com.pylux.stream.R.anim.cloud_launch_fade_in, 0) else noStreamWindowAnimation()
         }
     }
 
@@ -752,7 +828,7 @@ fun App(
                     // controller connected / headphones / low battery cards, top right
                     com.metallic.chiaki.cloudpadui.ui.NoticeHost(Modifier.align(androidx.compose.ui.Alignment.TopEnd))
                     // a cloud stream just closed (Debug "Preview: cloud close dissolve"): its last frame dissolves into Home
-                    com.metallic.chiaki.cloudpadui.ui.CloseDissolveOverlay()
+                    com.metallic.chiaki.cloudpadui.ui.PhoneWaveScale { com.metallic.chiaki.cloudpadui.ui.CloseDissolveOverlay() }
                     // Debug "Release end card": the logo and name over the sunk wave
                     com.metallic.chiaki.cloudpadui.ui.ReleaseCardOverlay()
                     // a TV closing the waiting screen: its last frame fades out over Home

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -101,6 +102,29 @@ fun AccountPopup(req: AccountPopupRequest, prefs: Preferences, controllers: List
         it.descriptor != req.controller?.descriptor && Accounts.accountFor(it.descriptor)?.accountId == a.accountId
     }
 
+    val addAccount: (String) -> Unit = { npsso ->
+        busy = true; status = "Signed in — adding the account…"
+        scope.launch {
+            val first = !prefs.hasNpssoToken()
+            val acc = Accounts.addFromNpsso(ctx, prefs, npsso)
+            // first sign-in on a fresh install: Home only loads the cloud library, avatar and Premium
+            // status in onCreate, so restart it (as an account change does) instead of staying signed-out
+            if (acc != null && first) {
+                var c = ctx
+                while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+                // a new Home, not recreate(): that keeps the view model, still on the console database
+                // of whoever was signed in before
+                (c as? android.app.Activity)?.let { act ->
+                    act.startActivity(android.content.Intent(act, com.metallic.chiaki.cloudpadui.CloudPadHomeActivity::class.java)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                    act.finish()
+                }
+            }
+            if (acc != null) { newestId = acc.accountId; adding = false; busy = false; status = "" }
+            else { busy = false; status = "Couldn't add that account. Try again." }
+        }
+    }
+
     BackHandler {
         when {
             switchTo != null -> switchTo = null
@@ -128,8 +152,8 @@ fun AccountPopup(req: AccountPopupRequest, prefs: Preferences, controllers: List
         // plain rectangle (no corner radius) in the side menu's grey
         Column(
             // sign-in: wide and short (more of a rectangle) so Sony's page can be scaled up; picker: compact
-            Modifier.onFocusChanged { popupHasFocus = it.hasFocus }.width(if (adding) 1120.dp else 860.dp).background(Palette.Bg)
-                .padding(horizontal = 40.dp, vertical = if (adding) 32.dp else 48.dp),
+            Modifier.onFocusChanged { popupHasFocus = it.hasFocus }
+                .popupCard(if (adding) 1120.dp else 860.dp, 40.dp, if (adding) 32.dp else 48.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             val switching = switchTo
@@ -140,14 +164,14 @@ fun AccountPopup(req: AccountPopupRequest, prefs: Preferences, controllers: List
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (switching != null && askedPad != null) {
                         val (acc, from) = switching
-                        Text("Switch controllers?", fontSize = 30.sp, fontWeight = FontWeight.W600, color = Palette.Text)
-                        Spacer(Modifier.height(14.dp))
+                        Text("Switch controllers?", fontSize = byPhone(30.sp, 20.sp), fontWeight = FontWeight.W600, color = Palette.Text)
+                        Spacer(Modifier.height(byPhone(14.dp, 6.dp)))
                         Text("${acc.onlineId} is playing on ${padName(from)}. Switch ${acc.onlineId} to this controller?",
-                            fontSize = 16.sp, color = Palette.Text2, textAlign = TextAlign.Center)
-                        Spacer(Modifier.height(40.dp))
+                            fontSize = byPhone(16.sp, 14.sp), color = Palette.Text2, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(byPhone(40.dp, 20.dp)))
                         val yes = remember { FocusRequester() }
                         LaunchedEffect(Unit) { runCatching { yes.requestFocus() } }
-                        Row(Modifier.width(520.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Row(byPhone(Modifier.width(520.dp), Modifier.fillMaxWidth()), horizontalArrangement = Arrangement.spacedBy(byPhone(16.dp, 0.dp))) {
                             DialogButton("Switch", primary = true, modifier = Modifier.weight(1f).focusRequester(yes)) {
                                 // the pad it was on is let go, and not asked "Who's playing?" for that (it may be on the table)
                                 letGo(Accounts.assign(ctx, prefs, askedPad.descriptor, acc, takeOver = true))
@@ -155,15 +179,15 @@ fun AccountPopup(req: AccountPopupRequest, prefs: Preferences, controllers: List
                             }
                             DialogButton("Cancel", primary = false, modifier = Modifier.weight(1f)) { switchTo = null }
                         }
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(byPhone(16.dp, 4.dp)))
                     } else if (!adding) {
                         val c = asked
-                        Text(if (c != null) "Who's playing?" else "Accounts", fontSize = 30.sp, fontWeight = FontWeight.W600, color = Palette.Text)
-                        Spacer(Modifier.height(14.dp))
+                        Text(if (c != null) "Who's playing?" else "Accounts", fontSize = byPhone(30.sp, 20.sp), fontWeight = FontWeight.W600, color = Palette.Text)
+                        Spacer(Modifier.height(byPhone(14.dp, 6.dp)))
                         Text(
                             if (c != null) listOfNotNull(c.name, c.colorName).joinToString(" · ")
                             else "Accounts saved on this device",
-                            fontSize = 16.sp, color = Palette.Text2
+                            fontSize = byPhone(16.sp, 14.sp), color = Palette.Text2
                         )
                         if (c != null) {
                             // only the asked controller drives this popup (InputGate): another pad's presses used to vanish
@@ -178,15 +202,15 @@ fun AccountPopup(req: AccountPopupRequest, prefs: Preferences, controllers: List
                             Text(
                                 if (nudge) "Choose with " + (c.colorName?.let { "the $it controller" } ?: "the controller that just connected")
                                 else "Choose who plays with this controller.",
-                                fontSize = 15.sp, fontWeight = if (nudge) FontWeight.W600 else FontWeight.Normal,
+                                fontSize = byPhone(15.sp, 13.sp), fontWeight = if (nudge) FontWeight.W600 else FontWeight.Normal,
                                 color = if (nudge) Palette.Text else Palette.Text2, textAlign = TextAlign.Center
                             )
                         } else if (controllers.isNotEmpty()) {
                             Spacer(Modifier.height(10.dp))
                             Text("To choose who plays on each controller: side menu → your profile → Assign controllers",
-                                fontSize = 15.sp, color = Palette.Text2, textAlign = TextAlign.Center)
+                                fontSize = byPhone(15.sp, 13.sp), color = Palette.Text2, textAlign = TextAlign.Center)
                         }
-                        Spacer(Modifier.height(48.dp))
+                        Spacer(Modifier.height(byPhone(48.dp, 22.dp)))
 
                         val first = remember { FocusRequester() }
                         val current = c?.let { Accounts.accountFor(it.descriptor) }
@@ -202,7 +226,7 @@ fun AccountPopup(req: AccountPopupRequest, prefs: Preferences, controllers: List
                                 if (!popupHasFocus) runCatching { first.requestFocus() }
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.Top) {
+                        AccountsRow {
                             Accounts.accounts.forEach { a ->
                                 // only what's true: which other connected pad already plays on this profile ("Signed in" /
                                 // "Current profile" read as if that player were on this controller)
@@ -228,38 +252,22 @@ fun AccountPopup(req: AccountPopupRequest, prefs: Preferences, controllers: List
                             AddCircle((if (Accounts.accounts.isEmpty()) Modifier.focusRequester(first) else Modifier)
                                 .onFocusChanged { if (it.hasFocus) focusedAccount = null }) { adding = true }
                         }
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(byPhone(16.dp, 4.dp)))
                     } else {
+                        if (LocalPhone.current != null) {
+                            PhoneSignIn(prefs, busy, status, onNpsso = addAccount)
+                            return@Column
+                        }
                         Text("Add an account", fontSize = 30.sp, fontWeight = FontWeight.W600, color = Palette.Text)
                         if (status.isNotBlank()) {
-                            Spacer(Modifier.height(14.dp))
+                            Spacer(Modifier.height(byPhone(14.dp, 6.dp)))
                             Text(status, fontSize = 16.sp, color = Palette.Text2, textAlign = TextAlign.Center)
                         }
                         Spacer(Modifier.height(12.dp))
                         // same grey as the popup: Sony's page is transparent (as in the TV app), so it sits on the card itself
                         Box(Modifier.width(1040.dp).height(400.dp).background(Palette.Bg)) {
-                            if (!busy) SonySignInWebView(prefs, Modifier.fillMaxSize()) { npsso ->
-                                busy = true; status = "Signed in — adding the account…"
-                                scope.launch {
-                                    val first = !prefs.hasNpssoToken()
-                                    val acc = Accounts.addFromNpsso(ctx, prefs, npsso)
-                                    // first sign-in on a fresh install: Home only loads the cloud library, avatar and Premium
-                                    // status in onCreate, so restart it (as an account change does) instead of staying signed-out
-                                    if (acc != null && first) {
-                                        var c = ctx
-                                        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
-                                        // a new Home, not recreate(): that keeps the view model, still on the console database
-                                        // of whoever was signed in before
-                                        (c as? android.app.Activity)?.let { act ->
-                                            act.startActivity(android.content.Intent(act, com.metallic.chiaki.cloudpadui.CloudPadHomeActivity::class.java)
-                                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK))
-                                            act.finish()
-                                        }
-                                    }
-                                    if (acc != null) { newestId = acc.accountId; adding = false; busy = false; status = "" }
-                                    else { busy = false; status = "Couldn't add that account. Try again." }
-                                }
-                            } else Text("Adding the account…", Modifier.align(Alignment.Center), color = Palette.Text2)
+                            if (!busy) SonySignInWebView(prefs, Modifier.fillMaxSize(), onNpsso = addAccount)
+                            else Text("Adding the account…", Modifier.align(Alignment.Center), color = Palette.Text2)
                         }
                         Spacer(Modifier.height(24.dp))
                     }
@@ -268,8 +276,8 @@ fun AccountPopup(req: AccountPopupRequest, prefs: Preferences, controllers: List
             SideEffect { lastPage[0] = page }
         }
         // button prompts, bottom right (as on the trophy list)
-        Row(
-            Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = 28.dp)
+        if (!PhoneUi.quiet) Row(
+            Modifier.align(Alignment.BottomEnd).padding(end = byPhone(40.dp, 20.dp), bottom = byPhone(28.dp, 20.dp))
                 .clip(RoundedCornerShape(10.dp)).background(Color.Black).padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(18.dp)
@@ -285,6 +293,15 @@ fun AccountPopup(req: AccountPopupRequest, prefs: Preferences, controllers: List
             })
         }
     }
+}
+
+/** The profiles side by side; on a phone as many as fit, then the next line. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun AccountsRow(content: @Composable () -> Unit) {
+    if (LocalPhone.current == null) Row(horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.Top) { content() }
+    else androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
 }
 
 /** A PS5-style prompt: the face-button glyph on a white disc, then its label. */
@@ -307,20 +324,21 @@ private fun AccountCircle(a: PsnAccount, status: String, modifier: Modifier = Mo
         Box(contentAlignment = Alignment.Center) {
             Surface(
                 onClick = onClick,
-                modifier = modifier.padding(6.dp).size(112.dp).tap(onClick).onFocusChanged { focused = it.isFocused },
+                modifier = modifier.padding(6.dp).size(byPhone(112.dp, 76.dp)).tap(onClick).onFocusChanged { focused = it.isFocused },
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
                 colors = ClickableSurfaceDefaults.colors(containerColor = Color(0xFF34436A), focusedContainerColor = Color(0xFF34436A)),
                 scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f)
             ) {
                 if (a.avatarUrl.isNotBlank()) AsyncImage(a.avatarUrl, a.onlineId, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(a.onlineId.take(1).uppercase(), fontSize = 40.sp, fontWeight = FontWeight.W700, color = Palette.Text)
+                    Text(a.onlineId.take(1).uppercase(), fontSize = byPhone(40.sp, 28.sp), fontWeight = FontWeight.W700, color = Palette.Text)
                 }
             }
-            PsFocusRing(focused, 62.dp, inset = 6.dp)
+            PsFocusRing(focused, byPhone(62.dp, 44.dp), inset = 6.dp)
         }
-        Spacer(Modifier.height(14.dp))
-        Text(a.onlineId, fontSize = 16.sp, fontWeight = FontWeight.W500, color = Palette.Text, maxLines = 1)
+        Spacer(Modifier.height(byPhone(14.dp, 6.dp)))
+        Text(a.onlineId, fontSize = byPhone(16.sp, 13.sp), fontWeight = FontWeight.W500, color = Palette.Text, maxLines = 1,
+            modifier = if (LocalPhone.current != null) Modifier.widthIn(max = 96.dp) else Modifier, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         // keeps the row height even when empty
         Text(status.ifEmpty { " " }, fontSize = 13.sp, color = Palette.Text2, maxLines = 1)
     }
@@ -335,20 +353,20 @@ private fun AddCircle(modifier: Modifier = Modifier, onClick: () -> Unit) {
         Box(contentAlignment = Alignment.Center) {
             Surface(
                 onClick = onClick,
-                modifier = modifier.padding(6.dp).size(112.dp).tap(onClick).onFocusChanged { focused = it.isFocused },
+                modifier = modifier.padding(6.dp).size(byPhone(112.dp, 76.dp)).tap(onClick).onFocusChanged { focused = it.isFocused },
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
                 colors = fadeSurfaceColors(focused, containerColor = Color(0x14FFFFFF), focusedContainerColor = Color(0x26FFFFFF)),
                 scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f)
             ) {
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = a }, contentAlignment = Alignment.Center) {
-                    Text("+", fontSize = 46.sp, fontWeight = FontWeight.W300, color = Palette.Text)
+                    Text("+", fontSize = byPhone(46.sp, 32.sp), fontWeight = FontWeight.W300, color = Palette.Text)
                 }
             }
-            PsFocusRing(focused, 62.dp, inset = 6.dp)
+            PsFocusRing(focused, byPhone(62.dp, 44.dp), inset = 6.dp)
         }
         Spacer(Modifier.height(8.dp))
-        Text("Add account", fontSize = 16.sp, fontWeight = FontWeight.W500, color = Palette.Text)
-        Text("Sign in with QR", fontSize = 12.sp, color = Palette.Text2)
+        Text("Add account", fontSize = byPhone(16.sp, 13.sp), fontWeight = FontWeight.W500, color = Palette.Text)
+        Text(if (LocalPhone.current != null) "With PS App" else "Sign in with QR", fontSize = 12.sp, color = Palette.Text2)
     }
 }
 
@@ -360,7 +378,9 @@ private fun AddCircle(modifier: Modifier = Modifier, onClick: () -> Unit) {
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun SonySignInWebView(prefs: Preferences, modifier: Modifier, onNpsso: (String) -> Unit) {
+internal fun SonySignInWebView(prefs: Preferences, modifier: Modifier,
+                               /** the phone layout: gets the page itself (its code is read, [PhoneSignIn]), laid out as on a TV ([PAGE_SCALE]) */
+                               onPhone: ((WebView) -> Unit)? = null, onNpsso: (String) -> Unit) {
     val delivered = remember { AtomicBoolean(false) }
     // Sony's own loading spinner is laid out for a full-height page and shows cut off at the top of this box, so the
     // page stays hidden until it has loaded (and our CSS is in), with a centred "Loading…" of ours meanwhile
@@ -376,7 +396,7 @@ private fun SonySignInWebView(prefs: Preferences, modifier: Modifier, onNpsso: (
             // to fit (CSS zoom kept the original layout width and clipped the logo / text / QR)
             settings.useWideViewPort = false
             settings.loadWithOverviewMode = false
-            setInitialScale((resources.displayMetrics.density * 160).toInt())
+            if (onPhone == null) setInitialScale((resources.displayMetrics.density * 160).toInt()) else { setInitialScale(PAGE_SCALE * 100); onPhone(this) }
             val cookies = CookieManager.getInstance()
             cookies.setAcceptCookie(true)
             cookies.setAcceptThirdPartyCookies(this, true)

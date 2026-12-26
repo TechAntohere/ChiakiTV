@@ -44,7 +44,7 @@ def resolveAndroidVersionCode(String major, String minor, String patch, int chia
     def pat = patch.toInteger()
     return maj * 10000 + min * 100 + pat + chiakiTvBuild
 }
-def chiakiTvBuild = 1
+def chiakiTvBuild = 2
 def androidVersionCode = resolveAndroidVersionCode(chiakiVersionMajor, chiakiVersionMinor, chiakiVersionPatch, chiakiTvBuild)
 println("Android versionCode: $androidVersionCode (from ${chiakiVersion})")
 
@@ -67,7 +67,7 @@ def resolveAndroidVersionName(String fallback) {
 }
 // Chiaki TV's own version (what About shows), independent of the chiaki-ng library version above. Bump it for each
 // build that goes out: 1.0.0 Public Beta N, then 1.0.0.
-def chiakiTvVersion = "1.0.0 Public Beta 1"
+def chiakiTvVersion = "1.0.0 Public Beta 2"
 def androidVersionName = resolveAndroidVersionName(chiakiTvVersion)
 println("Android versionName: $androidVersionName")
 

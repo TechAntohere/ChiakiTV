@@ -97,4 +97,13 @@ interface RegisteredHostDao
 
 	@Insert
 	fun insert(host: RegisteredHost): Single<Long>
+
+	@Query("SELECT id FROM registered_host WHERE server_mac == :mac")
+	fun idsNow(mac: MacAddress): List<Long>
+
+	@Query("DELETE FROM registered_host WHERE server_mac == :mac")
+	fun deleteNow(mac: MacAddress)
+
+	@Insert
+	fun insertNow(host: RegisteredHost): Long
 }

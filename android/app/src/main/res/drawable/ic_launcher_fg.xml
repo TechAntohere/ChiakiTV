@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- the icon art (628 px square), inset 18 dp in the 108 dp adaptive layer: the masks show the inner 72 dp -->
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/ic_launcher_art"
-    android:inset="18dp" />
+<!-- the icon is all in its background (drawable-nodpi/ic_launcher_bg.png), one picture out to the edge: as a square laid over a
+     plain background, its edge showed on launchers that show more than the inner 72 dp or move the two layers apart -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#00000000" />
+</shape>

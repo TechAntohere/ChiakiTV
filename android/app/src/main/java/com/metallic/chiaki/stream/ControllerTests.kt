@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import com.metallic.chiaki.lib.TriggerEffectsEvent
 import com.metallic.chiaki.dualsense.DualSenseBtReportBuilder
+import com.metallic.chiaki.dualsense.DualSenseUsb
 import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.sin
@@ -51,6 +52,7 @@ object ControllerTests {
      */
     fun volumeClick(context: Context, address: String?, volumePercent: Int, headphone: Boolean) {
         if (address == null) return
+        if (com.metallic.chiaki.dualsense.DualSenseUsb.volumeClick(address, volumePercent, headphone)) return
         if (!this::app.isInitialized) app = context.applicationContext
         if (pendingClick.getAndSet(Triple(address, volumePercent, headphone)) != null) return   // a task is already due
         clickRunner.execute {
@@ -81,17 +83,18 @@ object ControllerTests {
         if (!this::app.isInitialized) app = context.applicationContext
         triggerHold = true
         val ev = TriggerEffectsEvent(0, leftType, left.copyOf(10), rightType, right.copyOf(10))
+        DualSenseUsb.tryTriggers(ev)
         if (pendingTriggers.getAndSet(ev) != null) return   // a task is already due: it sends this one
         triggerRunner.execute {
             triggerHold = true   // again here: a clear queued before this one may have just reset it
-            for (addr in targets()) {
+            for (addr in DualSenseAddresses.connected(app)) {
                 val e = runCatching { engine(addr) }.getOrNull() ?: continue
                 val readyDeadline = SystemClock.uptimeMillis() + 1500L
                 while (!on(e) { e.isControllerOutputAvailable() } && SystemClock.uptimeMillis() < readyDeadline)
                     SystemClock.sleep(25L)
             }
             val latest = pendingTriggers.getAndSet(null) ?: return@execute
-            for (addr in targets()) {
+            for (addr in DualSenseAddresses.connected(app)) {
                 val e = runCatching { engine(addr) }.getOrNull() ?: continue
                 runCatching { on(e) { e.handleTriggerEffects(latest) } }
             }
@@ -100,11 +103,12 @@ object ControllerTests {
 
     /** The trigger page closed: the effects come off (only pads an engine is open for) and the engines may stop again. */
     fun clearTriggers() {
+        DualSenseUsb.tryTriggers(null)
         if (!this::app.isInitialized) return
         pendingTriggers.set(null)
         triggerRunner.execute {
             triggerHold = false
-            for (addr in targets()) {
+            for (addr in DualSenseAddresses.connected(app)) {
                 val e = synchronized(engines) { DualSenseFeedbackFanOut.active?.testEngine(addr) ?: engines[addr] } ?: continue
                 runCatching { on(e) { e.clearTriggerEffects(true) } }
             }
@@ -113,7 +117,11 @@ object ControllerTests {
     }
 
     /** Connected DualSense addresses ("All" = index 0 in the UI, then each pad). */
-    fun targets(): List<String> = DualSenseAddresses.connected(app)
+    fun targets(): List<String> = listOfNotNull(DualSenseUsb.address) + DualSenseAddresses.connected(app)
+
+    /** A DualSense is there to try things on, on the cable or on Bluetooth. Not on the main thread. */
+    fun hasPad(context: Context): Boolean =
+        DualSenseUsb.holds || runCatching { DualSenseAddresses.connected(context).isNotEmpty() }.getOrDefault(false)
 
     private fun engine(address: String): DualSenseBtStreamFeedback = synchronized(engines) {
         DualSenseFeedbackFanOut.active?.testEngine(address)?.let { return@synchronized it }
@@ -139,7 +147,7 @@ object ControllerTests {
             val results = arrayOfNulls<String>(targets.size)
             val threads = targets.mapIndexed { i, addr ->
                 Thread {
-                    results[i] = "…" + addr.takeLast(5) + ": " + runCatching { runOne(test, engine(addr), i) }
+                    results[i] = "…" + addr.takeLast(5) + ": " + runCatching { if (addr == DualSenseUsb.address) runWired(test) else runOne(test, engine(addr), i) }
                         .getOrElse { "error ${it.javaClass.simpleName}" }
                 }.apply { start() }
             }
@@ -271,8 +279,60 @@ object ControllerTests {
         }
     }
 
+    /** The same tests on the pad on the cable (DualSenseUsb): no Bluetooth engine there. */
+    private fun runWired(test: Test): String {
+        fun triggers(ms: Long) {
+            for ((type, data) in TRIGGER_EFFECTS) {
+                DualSenseUsb.tryTriggers(TriggerEffectsEvent(0, type, data, type, data))
+                SystemClock.sleep(ms / TRIGGER_EFFECTS.size)
+            }
+            DualSenseUsb.tryTriggers(null)
+        }
+        fun pulse(ms: Long) = pulse(ms) { DualSenseUsb.haptics(it) }
+        fun colours(times: Int) = repeat(times) { i -> DualSenseUsb.tryLights(if (i % 2 == 0) 0xFF0000 else 0x0000FF, i % 4 + 1); SystemClock.sleep(600) }
+        fun together(vararg parts: () -> Unit) = parts.map { p -> Thread { p() }.apply { start() } }.forEach { it.join() }
+        try {
+            when (test) {
+                Test.TONE -> wiredTone(3000)
+                Test.HAPTICS -> pulse(1500)
+                Test.RUMBLE -> repeat(3) {
+                    DualSenseUsb.tryRumble(200, 200); SystemClock.sleep(400)
+                    DualSenseUsb.tryRumble(0, 0); SystemClock.sleep(250)
+                }
+                Test.TRIGGERS -> triggers(6000)
+                Test.LIGHTBAR -> for (c in intArrayOf(0xFF0000, 0x00FF00, 0x0000FF, 0xFFFFFF)) { DualSenseUsb.tryLights(c, null); SystemClock.sleep(700) }
+                Test.PLAYER_LEDS -> for (p in 1..4) { DualSenseUsb.tryLights(null, p); SystemClock.sleep(700) }
+                Test.JACK -> return "battery ${DualSenseUsb.battery?.let { "$it%" } ?: "?"} · jack " + if (DualSenseUsb.headphonesPlugged) "plugged" else "unplugged"
+                Test.SPEAKER_HAPTICS -> together({ wiredTone(3000) }, { pulse(3000) })
+                Test.SPEAKER_TRIGGERS -> together({ wiredTone(3000) }, { triggers(3000) })
+                Test.HAPTICS_LIGHTS -> together({ pulse(3000) }, { colours(5) })
+                Test.EVERYTHING -> together({ wiredTone(5000) }, { pulse(5000) }, { triggers(5000) }, { colours(8) })
+            }
+        } finally {
+            DualSenseUsb.tryTriggers(null)
+            DualSenseUsb.tryLights(null, null)
+            DualSenseUsb.tryRumble(0, 0)
+        }
+        return if (DualSenseUsb.holds) "done (USB)" else "unplugged"
+    }
+
+    /** A quiet 440 Hz tone on the wired pad's speaker or headphones, 10 ms at a time. */
+    private fun wiredTone(durationMs: Long) {
+        val pcm = ShortArray(960)
+        val start = SystemClock.uptimeMillis()
+        var n = 0
+        for (tick in 0 until durationMs / 10) {
+            for (f in 0 until 480) { val v = (sin(2 * PI * 440.0 * n++ / 48000.0) * 3000).toInt().toShort(); pcm[f * 2] = v; pcm[f * 2 + 1] = v }
+            if (!DualSenseUsb.voice(pcm, 480)) return
+            val wait = start + (tick + 1) * 10 - SystemClock.uptimeMillis()
+            if (wait > 0) SystemClock.sleep(wait)
+        }
+    }
+
     /** 150 Hz sine on both actuators, PS5 haptics format: 16-bit stereo at 3 kHz, 30 frames every 10 ms. */
-    private fun hapticPulse(e: DualSenseBtStreamFeedback, durationMs: Long) {
+    private fun hapticPulse(e: DualSenseBtStreamFeedback, durationMs: Long) = pulse(durationMs) { b -> on(e) { e.handleHapticsFrame(b, 0L) } }
+
+    private fun pulse(durationMs: Long, play: (ByteArray) -> Unit) {
         val frames = 32
         val buf = ByteArray(frames * 4)
         var phase = 0.0
@@ -286,7 +346,7 @@ object ControllerTests {
                     buf[f * 4 + ch * 2] = (v and 0xFF).toByte(); buf[f * 4 + ch * 2 + 1] = (v shr 8).toByte()
                 }
             }
-            on(e) { e.handleHapticsFrame(buf.copyOf(), 0L) }
+            play(buf.copyOf())
             tick++
             val next = start + tick * 10_666_667L
             val wait = (next - SystemClock.elapsedRealtimeNanos()) / 1_000_000L
@@ -303,6 +363,7 @@ object ControllerTests {
         voiceHold = on
         if (!on) { scheduleIdleStop(); return }
         if (DualSenseFeedbackFanOut.active != null) return
+        if (DualSenseUsb.holds) return   // it plays there without an engine
         val addr = targets().firstOrNull() ?: return
         engine(addr)
     }

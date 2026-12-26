@@ -144,6 +144,8 @@ object DualSenseStreamAudioRouter {
         // the main mix owns the controller audio while a jack is plugged in; Bluetooth headphones take player 1's
         if(mainMixMirror || pad !in 0 until PADS || (pad == 0 && playerOneBtHeadphones))
             return
+        if(pad == 0 && com.metallic.chiaki.dualsense.DualSenseUsb.speaker(data, channels))
+            return
         if(!padSpeakerSourceActive) {
             synchronized(lock) {
                 if(!padSpeakerSourceActive) {
@@ -192,6 +194,8 @@ object DualSenseStreamAudioRouter {
     /** Mixed party voice, 48 kHz stereo: with the console's sound for player 1 when it plays, on its own otherwise. */
     fun onVoicePcm(pcm: ShortArray, frames: Int) {
         if(mainMixMirror || playerOneBtHeadphones)
+            return
+        if(com.metallic.chiaki.dualsense.DualSenseUsb.voice(pcm, frames))
             return
         if(!voiceActive) {
             voiceActive = true
@@ -246,7 +250,10 @@ object DualSenseStreamAudioRouter {
     }
 
     /** The stream's main mix (headphone-jack mirror). */
-    fun onPcmFrame(data: ByteArray, channels: Int, sampleRate: Int) = feed(mainLane, data, channels, sampleRate)
+    fun onPcmFrame(data: ByteArray, channels: Int, sampleRate: Int) {
+        com.metallic.chiaki.dualsense.DualSenseUsb.mainMix(data, channels)
+        feed(mainLane, data, channels, sampleRate)
+    }
 
     private fun feed(lane: Lane, data: ByteArray, channels: Int, sampleRate: Int) {
         if(!enabled || data.isEmpty() || sampleRate != SAMPLE_RATE || channels <= 0)

@@ -27,7 +27,7 @@ class StreamInput(
 	val context: Context,
 	val preferences: Preferences,
 	val isRemotePlay: Boolean = false
-) {
+) : com.metallic.chiaki.dualsense.DualSenseUsb.Input {
 	var controllerStateChangedCallback: ((ControllerState) -> Unit)? = null
 
 	val controllerState: ControllerState get()
@@ -50,7 +50,7 @@ class StreamInput(
 		 * 3. The pad's physical touchpad is a second touch source, merged with
 		 *    the on-screen one so both reach the touches array.
 		 */
-		val usingControllerImu = controllerMotionInput.isActive
+		val usingControllerImu = usbMotion || controllerMotionInput.isActive
 		val motionSource = if(usingControllerImu) controllerImuState else sensorControllerState
 		val rotation = if(usingControllerImu) Surface.ROTATION_0 else cachedRotation
 		val combinedTouch = touchControllerState or physicalTouchpadControllerState
@@ -140,7 +140,7 @@ class StreamInput(
 		controllerOrientationTracker.setMotionSettings(tiltCorrection, angularVelocityDeadband)
 
 	/** True when controller-sourced motion is live. */
-	val isControllerMotionActive: Boolean get() = controllerMotionInput.isActive
+	val isControllerMotionActive: Boolean get() = usbMotion || controllerMotionInput.isActive
 
 	/**
 	 * Re-scan for a controller IMU, e.g. after a controller connects mid-session.
@@ -155,14 +155,110 @@ class StreamInput(
 	 */
 	fun controllerDeviceChanged(deviceId: Int, added: Boolean)
 	{
-		if(controllerMotionInput.isAttachedTo(deviceId))
+		val gone = controllerMotionInput.isAttachedTo(deviceId)
+		if(gone)
 			controllerMotionInput.detach()
-		if(added)
+		if(usbMotion)
+			return
+		if(added || gone)
 			refreshControllerMotion()
+		// no other pad: back to this device's own gyro (it stayed off until the stream was opened again)
+		if(gone && !controllerMotionInput.isActive &&
+			lifecycleOwnerRef?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true)
+			startDeviceMotion()
+	}
+
+	/** This device's own motion sensors, for while no controller brings its own: only with "Phone gyro" on. */
+	private fun startDeviceMotion()
+	{
+		if(!deviceMotion) return
+		val samplingPeriodUs = 4000
+		val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+		sensorManager.unregisterListener(sensorEventListener)
+		listOfNotNull(
+			sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER),
+			sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE),
+			sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+		).forEach {
+			sensorManager.registerListener(sensorEventListener, it, samplingPeriodUs)
+		}
+		registerDisplayListener()
+		android.util.Log.i("StreamInput", "Motion: this device's own gyro")
+	}
+
+	// ---- a DualSense on a cable the app holds itself (DualSenseUsb): its motion and touchpad come here directly ----
+
+	/** The wired pad's motion is the stream's. */
+	private var usbMotion = false
+	private val usbTouches = arrayOfNulls<UByte>(2)
+	private var usbTouchpadClick = false
+
+	override fun usbMotion(gx: Float, gy: Float, gz: Float, ax: Float, ay: Float, az: Float, timestampNs: Long)
+	{
+		if(!usbMotion)
+		{
+			usbMotion = true
+			controllerMotionInput.detach()
+			(context.getSystemService(Context.SENSOR_SERVICE) as SensorManager).unregisterListener(sensorEventListener)
+			controllerOrientationTracker.reset()
+			Log.i("StreamInput", "Motion: the wired controller's")
+		}
+		controllerOrientationTracker.update(gx, gy, gz, ax, ay, az, timestampNs)
+		controllerOrientationTracker.applyTo(controllerImuState)
+		sendMotionThrottled()
+	}
+
+	override fun usbTouch(x: IntArray, y: IntArray, click: Boolean)
+	{
+		var changed = false
+		for(f in 0..1)
+		{
+			val id = usbTouches[f]
+			if(x[f] < 0)
+			{
+				if(id == null) continue
+				physicalTouchpadControllerState.stopTouch(id)
+				usbTouches[f] = null
+				changed = true
+				continue
+			}
+			val tx = x[f].coerceAtMost(ControllerState.TOUCHPAD_WIDTH.toInt() - 1).toUShort()
+			val ty = (y[f] * ControllerState.TOUCHPAD_HEIGHT.toInt() / 1080).coerceAtMost(ControllerState.TOUCHPAD_HEIGHT.toInt() - 1).toUShort()
+			if(id == null)
+			{
+				usbTouches[f] = physicalTouchpadControllerState.startTouch(tx, ty)
+				changed = true
+			}
+			else if(physicalTouchpadControllerState.setTouchPos(id, tx, ty)) changed = true
+		}
+		if(click != usbTouchpadClick)
+		{
+			usbTouchpadClick = click
+			keyControllerState.buttons =
+				if(click) keyControllerState.buttons or ControllerState.BUTTON_TOUCHPAD
+				else keyControllerState.buttons and ControllerState.BUTTON_TOUCHPAD.inv()
+			changed = true
+		}
+		if(changed) controllerStateUpdated()
+	}
+
+	override fun usbPadGone()
+	{
+		usbTouch(intArrayOf(-1, -1), intArrayOf(-1, -1), click = false)
+		if(!usbMotion) return
+		usbMotion = false
+		// unplugged in the stream: another pad's motion, else this device's own
+		if(lifecycleOwnerRef?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true)
+		{
+			refreshControllerMotion()
+			if(!controllerMotionInput.isActive) startDeviceMotion()
+		}
+		controllerStateUpdated()   // its last turn doesn't stay with the console
 	}
 
 	fun refreshControllerMotion()
 	{
+		if(usbMotion) return
 		val wasActive = controllerMotionInput.isActive
 		controllerMotionInput.refresh()
 		if(!wasActive && controllerMotionInput.isActive)
@@ -304,7 +400,7 @@ class StreamInput(
 	{
 		if(deviceId == tablesDeviceId) return
 		tablesDeviceId = deviceId
-		useTables(tablesFor(InputDevice.getDevice(deviceId)?.descriptor))
+		useTables(tablesFor(InputDevice.getDevice(deviceId)?.descriptor ?: com.metallic.chiaki.dualsense.DualSenseUsb.descriptorOf(deviceId)))
 	}
 
 	// ---- Sensor / lifecycle ----
@@ -361,7 +457,7 @@ class StreamInput(
 			// time) and pushes a packet. Left running, the tablet's three
 			// sensors and the controller's two interleave at ~300 rebuilds/sec
 			// from two unsynchronised clocks, which shows up as jittery motion.
-			if(controllerMotionInput.isActive)
+			if(usbMotion || controllerMotionInput.isActive)
 				return
 			when(event.sensor.type)
 			{
@@ -385,7 +481,8 @@ class StreamInput(
 				}
 				else -> return
 			}
-			controllerStateUpdated()
+			// three sensors at up to 250 Hz: like the pad's own, at most every 8 ms
+			sendMotionThrottled()
 		}
 
 		override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) {}
@@ -397,20 +494,12 @@ class StreamInput(
 		{
 			// Try the controller's own IMU first; only fall back to the tablet's
 			// sensors if there isn't one, so the two never run concurrently.
+			if(usbMotion) return
 			controllerMotionInput.refresh()
 			if(controllerMotionInput.isActive)
 				return
 
-			val samplingPeriodUs = 4000
-			val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-			listOfNotNull(
-				sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER),
-				sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE),
-				sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-			).forEach {
-				sensorManager.registerListener(sensorEventListener, it, samplingPeriodUs)
-			}
-			registerDisplayListener()
+			startDeviceMotion()
 		}
 
 		@OnLifecycleEvent(Lifecycle.Event.ON_PAUSE)
@@ -424,43 +513,39 @@ class StreamInput(
 	}
 
 	private var lifecycleOwnerRef: LifecycleOwner? = null
-	private var motionObserverAdded = false
+	/** "Phone gyro": this device's own sensors may stand in for a controller's. A controller's own motion never depends on
+	 *  it (a wired one's did, and it is off and not shown on TVs and tablets). */
+	private var deviceMotion = false
 
 	fun observe(lifecycleOwner: LifecycleOwner)
 	{
 		lifecycleOwnerRef = lifecycleOwner
-		if(preferences.motionEnabled)
-			enableMotion()
+		deviceMotion = preferences.motionEnabled
+		lifecycleOwner.lifecycle.addObserver(motionLifecycleObserver)
 	}
 
-	/** Live-toggles motion sensor input for an already-running stream, e.g. from the
-	 *  in-stream Quick Settings panel, without needing to reconnect. */
+	/** "Phone gyro" switched in the stream menu: at once, without reconnecting. */
 	fun setMotionEnabled(enabled: Boolean)
 	{
-		if(enabled) enableMotion() else disableMotion()
+		if(deviceMotion == enabled) return
+		deviceMotion = enabled
+		if(!enabled) stopDeviceMotion()
+		else if(!usbMotion && !controllerMotionInput.isActive &&
+			lifecycleOwnerRef?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true)
+			startDeviceMotion()
 	}
 
-	private fun enableMotion()
+	private fun stopDeviceMotion()
 	{
-		val owner = lifecycleOwnerRef ?: return
-		if(motionObserverAdded) return
-		owner.lifecycle.addObserver(motionLifecycleObserver)
-		motionObserverAdded = true
-	}
-
-	private fun disableMotion()
-	{
-		val owner = lifecycleOwnerRef ?: return
-		if(!motionObserverAdded) return
-		owner.lifecycle.removeObserver(motionLifecycleObserver)
-		motionObserverAdded = false
-
-		// Lifecycle.removeObserver() doesn't synthesize an ON_PAUSE call, so the sensor
-		// listener must be unregistered explicitly here, otherwise motion data keeps
-		// streaming (or sticks at its last reading) after being "disabled".
 		unregisterDisplayListener()
 		val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
 		sensorManager.unregisterListener(sensorEventListener)
+		ControllerState().let { still ->
+			sensorControllerState.gyroX = still.gyroX; sensorControllerState.gyroY = still.gyroY; sensorControllerState.gyroZ = still.gyroZ
+			sensorControllerState.accelX = still.accelX; sensorControllerState.accelY = still.accelY; sensorControllerState.accelZ = still.accelZ
+			sensorControllerState.orientX = still.orientX; sensorControllerState.orientY = still.orientY
+			sensorControllerState.orientZ = still.orientZ; sensorControllerState.orientW = still.orientW
+		}
 		motionControllerState.accelX = 0f; motionControllerState.accelY = 0f; motionControllerState.accelZ = 0f
 		motionControllerState.gyroX = 0f; motionControllerState.gyroY = 0f; motionControllerState.gyroZ = 0f
 		motionControllerState.orientX = 0f; motionControllerState.orientY = 0f; motionControllerState.orientZ = 0f; motionControllerState.orientW = 0f

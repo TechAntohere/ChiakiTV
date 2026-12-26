@@ -21,7 +21,9 @@ data class Notice(
     /** App message (not a controller): this icon in a plain circle instead of the pad with its battery ring */
     val icon: Int? = null,
     /** The device a connected / disconnected card is about: a newer state for it replaces one still waiting */
-    val key: String? = null
+    val key: String? = null,
+    /** The controller is on a cable: a blue ring, full or not */
+    val wired: Boolean = false
 )
 
 /** Queue of [Notice]s shown one after another by NoticeHost (home and stream). Main thread only. */
@@ -31,8 +33,8 @@ object Notices {
     private val main = Handler(Looper.getMainLooper())
 
     fun post(title: String, sub: String, color: Long = 0xFF1F6BFF, pct: Int? = null, edge: Boolean = false, alert: Boolean = false,
-             charging: Boolean = false, key: String? = null) {
-        main.post { enqueue(Notice(nextId++, title, sub, color, pct, edge, alert, charging, key = key)) }
+             charging: Boolean = false, key: String? = null, wired: Boolean = false) {
+        main.post { enqueue(Notice(nextId++, title, sub, color, pct, edge, alert, charging, key = key, wired = wired)) }
     }
 
     /** An app message (report ready, nothing to share with, ...): its own icon, no controller ring. */
@@ -71,7 +73,7 @@ object Notices {
     }.getOrDefault(true)
 
     fun postFor(c: ControllerUi, title: String, sub: String, alert: Boolean = false, key: String? = null) =
-        post(title, sub, c.lb, c.pct, c.edge, alert || c.low, c.charging, key)
+        post(title, sub, c.lb, c.pct, c.edge, alert || c.low && !c.wired, c.charging, key, c.wired)
 }
 
 /**
@@ -122,8 +124,13 @@ object ControllerEventWatcher {
      *  too; this covers an exit that didn't get it out). */
     private fun lightbarOff(context: Context, c: ControllerUi) {
         if (!jackFromDetail) return
+        val usb = com.metallic.chiaki.dualsense.DualSenseUsb
+        // the wired pad the app holds: no input device of Android's
+        usb.addressOf(c.deviceId)?.let { com.metallic.chiaki.stream.HomeLightbar.show(context, it, c.player.coerceIn(1, 4), resend = false); return }
+        if (usb.holds && c.wired) return
         val device = android.view.InputDevice.getDevice(c.deviceId) ?: return
         if (!com.metallic.chiaki.stream.DualSenseAddresses.isDualSense(device)) return
+        if (c.wired) { WiredLightbar.off(device); return }
         val address = com.metallic.chiaki.stream.DualSenseAddresses.of(context, device) ?: return
         com.metallic.chiaki.stream.HomeLightbar.show(context, address, c.player.coerceIn(1, 4))   // off, or its "Lightbar on Home" colour
     }
@@ -142,18 +149,21 @@ object ControllerEventWatcher {
         }
         for ((id, c) in now) {
             val before = known[id]
+            // the wired pad the app holds is read by the app itself, all the time
+            val held = c.wired && before?.wired == true && com.metallic.chiaki.dualsense.DualSenseUsb.holds
             if (before == null) {
                 lightbarOff(context, c)
-                Notices.postFor(c, "Controller connected", listOfNotNull(c.colorName, "Player ${c.player}", c.pct?.let { "$it%" }).joinToString(" · "),
+                // the wired pad back from a stream: Android's new device, not a new controller
+                if (!(c.wired && com.metallic.chiaki.dualsense.DualSenseUsb.justGivenBack)) Notices.postFor(c, "Controller connected", listOfNotNull(c.colorName, "Player ${c.player}", c.pct?.let { "$it%" }).joinToString(" · "),
                     key = "pad:$id")
-            } else if (jackFromDetail && wasFresh && before.detail != null && c.detail != null && before.detail != c.detail) {
+            } else if (jackFromDetail && (wasFresh || held) && before.detail != null && c.detail != null && before.detail != c.detail) {
                 val plugged = c.detail.contains("plugged", true) && !c.detail.contains("unplugged", true)
                 // the headphones icon, not the controller ring: the card is about the jack (the player is in the text)
                 Notices.info(if (plugged) "Headphones connected" else "Headphones disconnected", "${c.name} · Player ${c.player}",
                     com.pylux.stream.R.drawable.ic_ctl_headphones, key = "jack:$id")
             }
             // Debug "Controller: mute button", on Home (a stream has its own notice, which also switches the mic)
-            if (DebugFlags.micButton && jackFromDetail && wasFresh && before?.micMuted != null && c.micMuted != null && before.micMuted != c.micMuted) {
+            if (DebugFlags.micButton && jackFromDetail && (wasFresh || held) && before?.micMuted != null && c.micMuted != null && before.micMuted != c.micMuted) {
                 Notices.info(if (c.micMuted) "Microphone muted" else "Microphone unmuted", "${c.name} · Player ${c.player}",
                     if (c.micMuted) com.pylux.stream.R.drawable.ic_microphone_off else com.pylux.stream.R.drawable.ic_microphone)
                 // player 1's is the stream's: the Microphone switch goes along, and the next stream starts that way
@@ -169,8 +179,30 @@ object ControllerEventWatcher {
                 lowNotified.remove(c.descriptor)
             }
         }
-        for ((id, c) in known) if (id !in now)
+        // (a wired pad handed back to Android, or taken over again, is gone for a moment: it isn't unplugged)
+        for ((id, c) in known) if (id !in now && !(c.wired && com.metallic.chiaki.dualsense.DualSenseUsb.justGivenBack))
             Notices.postFor(c, "Controller disconnected", listOfNotNull(c.colorName, "Player ${c.player}").joinToString(" · "), key = "pad:$id")
         known.clear(); known.putAll(now)
+    }
+}
+
+/** A wired DualSense outside a stream is Android's: its driver lights the bar blue. Off, through Android's own lights. */
+private object WiredLightbar {
+    private var session: android.hardware.lights.LightsManager.LightsSession? = null
+    private var of = -1
+
+    fun off(device: android.view.InputDevice) {
+        if (android.os.Build.VERSION.SDK_INT < 31 || of == device.id) return
+        runCatching {
+            val bar = device.lightsManager.lights.filter { it.hasRgbControl() }
+            if (bar.isEmpty()) return
+            session?.let { runCatching { it.close() } }
+            // the light stays as asked only while its session is open
+            session = device.lightsManager.openSession().also { s ->
+                val black = android.hardware.lights.LightState.Builder().setColor(android.graphics.Color.BLACK).build()
+                s.requestLights(android.hardware.lights.LightsRequest.Builder().apply { bar.forEach { addLight(it, black) } }.build())
+            }
+            of = device.id
+        }
     }
 }

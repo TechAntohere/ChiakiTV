@@ -70,6 +70,27 @@ class SonyHapticFilter
         return out
     }
 
+    /** [process] with all 16 steps of each frame, for a pad that takes 48 kHz (on a cable): stereo samples, times [gain]. */
+    fun process48k(data: ByteArray, gain: Double): ShortArray
+    {
+        val frames = data.size / 4
+        val out = ShortArray(frames * UPSAMPLE * 2)
+        if(fresh) for(channel in state) for(stage in channel) stage.fill(0.0f)
+        fresh = false
+        for(f in 0 until frames) for(c in 0..1)
+        {
+            val o = f * 4 + c * 2
+            val s = ((data[o].toInt() and 0xFF) or (data[o + 1].toInt() shl 8)).toShort().toInt()
+            for(k in 0 until UPSAMPLE)
+            {
+                var v = if(k == 0) s else 0
+                for(st in STAGES.indices) v = stage(c, st, v)
+                out[(f * UPSAMPLE + k) * 2 + c] = (v * gain).toInt().coerceIn(-32768, 32767).toShort()
+            }
+        }
+        return out
+    }
+
     /** One lane sample through the zero-stuffed 48 kHz chain; the value at its own (first) position. */
     private fun frame(c: Int, sample: Int): Int
     {

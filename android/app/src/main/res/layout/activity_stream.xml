@@ -26,14 +26,6 @@
         android:layout_height="wrap_content"
         android:layout_gravity="center"/>
 
-    <com.metallic.chiaki.stream.PerformanceOverlayView
-        android:id="@+id/performanceOverlay"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|start"
-        android:layout_margin="8dp"
-        android:visibility="gone"/>
-
     <!-- Trophy unlock popup: shown by TrophyUnlockPopupPresenter for up to 10s per trophy.
          Positioned below the (usually-off) Performance Overlay to avoid the two overlapping. -->
     <LinearLayout
@@ -125,6 +117,15 @@
         android:id="@+id/touchpadOnlyFragment"
         android:layout_width="match_parent"
         android:layout_height="match_parent"/>
+
+    <!-- over the on-screen controller -->
+    <com.metallic.chiaki.stream.PerformanceOverlayView
+        android:id="@+id/performanceOverlay"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:layout_margin="8dp"
+        android:visibility="gone"/>
 
     <!-- Quick Settings is its own Dialog window now (see QuickSettingsPanel.kt), not an
          in-window View — sharing a window with the continuously-updating video SurfaceView

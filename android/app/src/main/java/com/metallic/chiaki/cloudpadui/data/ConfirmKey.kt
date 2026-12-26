@@ -49,5 +49,10 @@ object ConfirmKey {
 /** A full-screen pop-up window whose buttons ✕ presses on every device (see [ConfirmKey]). */
 open class ConfirmKeyDialog(activity: Activity, theme: Int = android.R.style.Theme_Translucent_NoTitleBar_Fullscreen) :
     ComponentDialog(activity, theme) {
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean = ConfirmKey.dispatch(event) { super.dispatchKeyEvent(it) }
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // (a phone: ✕ alone doesn't end Android's touch mode, and the selector can't show in it)
+        PadInput.normalize(event)
+        com.metallic.chiaki.cloudpadui.ui.PhoneUi.leaveTouchMode(window, event)
+        return ConfirmKey.dispatch(event) { super.dispatchKeyEvent(it) }
+    }
 }

@@ -301,7 +301,9 @@ class StreamSession(connectInfo: ConnectInfo, val logManager: LogManager, val lo
 			return
 
 		val minBufBytes = AudioRecord.getMinBufferSize(micSampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-		if(minBufBytes <= 0)
+		// a wired DualSense brings its own microphone: a TV may have no other
+		val padMic = com.metallic.chiaki.dualsense.DualSenseUsb.micInUse()
+		if(minBufBytes <= 0 && !padMic)
 		{
 			Log.e("StreamSession", "Mic capture: getMinBufferSize failed ($minBufBytes)")
 			return
@@ -328,13 +330,14 @@ class StreamSession(connectInfo: ConnectInfo, val logManager: LogManager, val lo
 		{
 			Log.e("StreamSession", "Mic capture: AudioRecord failed to initialize")
 			record?.release()
-			return
+			record = null
+			if(!padMic) return
 		}
 
 		// the microphone picked in the side menu (Audio input); none = Android's default. A Bluetooth headset mic needs
 		// the headset in call mode (HFP / BLE voice): Android's communication device, released when capture stops
 		val picked = com.metallic.chiaki.cloudpadui.data.AudioDevices.preferredInput()
-		if(picked != null)
+		if(picked != null && record != null)
 		{
 			if(com.metallic.chiaki.cloudpadui.data.AudioDevices.isBluetoothVoice(picked.type) && android.os.Build.VERSION.SDK_INT >= 31)
 			{
@@ -348,13 +351,17 @@ class StreamSession(connectInfo: ConnectInfo, val logManager: LogManager, val lo
 
 		audioRecord = record
 		micThreadRunning = true
-		record.startRecording()
+		record?.startRecording()
+		if(padMic) Log.w("StreamSession", "Mic capture: the wired controller's")
 		micThread = Thread {
 			val monoBuf = ShortArray(micSamplesPerFrame)
 			val stereoBuf = ShortArray(micSamplesPerFrame * 2)
 			while(micThreadRunning)
 			{
-				val read = record.read(monoBuf, 0, micSamplesPerFrame)
+				// the wired pad's while it's there (asked each time: it can be unplugged), else Android's
+				val read = if(com.metallic.chiaki.dualsense.DualSenseUsb.micInUse())
+					com.metallic.chiaki.dualsense.DualSenseUsb.readMic(com.metallic.chiaki.dualsense.DualSenseUsb.MIC_STREAM, monoBuf, 20).also { if(it < 0) Thread.sleep(5) }   // on its way out
+				else record?.read(monoBuf, 0, micSamplesPerFrame) ?: 0.also { Thread.sleep(10) }
 				if(read <= 0)
 					continue
 				for(i in 0 until read)

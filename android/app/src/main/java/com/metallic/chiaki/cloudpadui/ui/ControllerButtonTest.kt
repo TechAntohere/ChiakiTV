@@ -140,7 +140,9 @@ private class ButtonTestRun(private val activity: Activity, private val onFinish
     var steps: List<TestStep> = STEPS
     val results = mutableListOf<TestResult>()
 
-    private var device: InputDevice? = null
+    /** The controller tested; the one on the cable, held by the app, is no input device of Android's. */
+    private class Tested(val id: Int, val descriptor: String, val name: String, val edge: Boolean, val axes: List<Int>)
+    private var device: Tested? = null
     private val axes = mutableListOf<Int>()
     private val rest = HashMap<Int, Float>()
     private val low = HashMap<Int, Float>()
@@ -163,7 +165,7 @@ private class ButtonTestRun(private val activity: Activity, private val onFinish
     /** @return whether the test took the event */
     fun onKey(raw: KeyEvent): Boolean {
         // a TV remote's Back leaves; a controller's goes on being data
-        if (raw.keyCode == KeyEvent.KEYCODE_BACK && !isController(raw.device)) {
+        if (raw.keyCode == KeyEvent.KEYCODE_BACK && !isController(raw)) {
             if (raw.action == KeyEvent.ACTION_UP) stop()
             return true
         }
@@ -177,7 +179,7 @@ private class ButtonTestRun(private val activity: Activity, private val onFinish
             return false
         }
         if (phase == Phase.WAITING) {
-            if (raw.action == KeyEvent.ACTION_DOWN && isController(raw.device)) begin(raw.device!!)
+            if (raw.action == KeyEvent.ACTION_DOWN && isController(raw)) tested(raw)?.let { begin(it) }
             if (raw.deviceId == device?.id && raw.action == KeyEvent.ACTION_DOWN) held += raw.keyCode
             return true
         }
@@ -216,20 +218,28 @@ private class ButtonTestRun(private val activity: Activity, private val onFinish
         return true
     }
 
+    private fun wired(e: KeyEvent) = com.metallic.chiaki.dualsense.DualSenseUsb.held?.takeIf { it.deviceId == e.deviceId }
+
+    private fun tested(e: KeyEvent): Tested? = wired(e)?.let { Tested(it.deviceId, it.descriptor, it.name, it.edge, emptyList()) }
+        ?: e.device?.let { d -> Tested(d.id, d.descriptor, d.name, isEdge(d),
+            d.motionRanges.filter { it.source and InputDevice.SOURCE_CLASS_JOYSTICK == InputDevice.SOURCE_CLASS_JOYSTICK }.map { it.axis }.distinct()) }
+
+    private fun isController(e: KeyEvent): Boolean = wired(e) != null || isController(e.device)
+
     private fun isController(d: InputDevice?): Boolean =
         d != null && (d.sources and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD ||
             d.sources and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK)
 
     private fun isEdge(d: InputDevice) = d.name.contains("Edge", ignoreCase = true) || (d.vendorId == 0x054c && d.productId == 0x0df2)
 
-    private fun begin(d: InputDevice) {
+    private fun begin(d: Tested) {
         device = d
-        steps = STEPS.filter { !it.edgeOnly || isEdge(d) }
-        axes += d.motionRanges.filter { it.source and InputDevice.SOURCE_CLASS_JOYSTICK == InputDevice.SOURCE_CLASS_JOYSTICK }.map { it.axis }.distinct()
+        steps = STEPS.filter { !it.edgeOnly || d.edge }
+        axes += d.axes
         // the names the stream reads them by, which an Edge on the wrong key map answers under other axes
         axes += listOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ,
             MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_HAT_X, MotionEvent.AXIS_HAT_Y).filter { it !in axes }
-        Log.w(TAG, "testing '${d.name}' %04x:%04x sources=0x%x axes=%s".format(d.vendorId, d.productId, d.sources,
+        Log.w(TAG, "testing '${d.name}' axes=%s".format(
             axes.joinToString(",") { MotionEvent.axisToString(it).removePrefix("AXIS_") }))
         phase = Phase.HOLD_STILL
         scope.launch {
@@ -398,7 +408,7 @@ object ControllerButtonTest {
             setDimAmount(0f)
             setWindowAnimations(com.pylux.stream.R.style.PopupFade)
             WindowCompat.setDecorFitsSystemWindows(this, false)
-            WindowInsetsControllerCompat(this, decorView).hide(WindowInsetsCompat.Type.systemBars())
+            PhoneUi.bars(this)
         }
         d.setCancelable(false)
         d.show()
@@ -410,10 +420,10 @@ object ControllerButtonTest {
 private fun ButtonTestPanel(test: ButtonTestRun) {
     Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.width(760.dp).background(Palette.Bg).padding(horizontal = 40.dp, vertical = 36.dp),
+            Modifier.popupCard(760.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text("Controller button test", fontSize = 26.sp, fontWeight = FontWeight.W600, color = Palette.Text)
+            Text("Controller button test", fontSize = byPhone(26.sp, 20.sp), fontWeight = FontWeight.W600, color = Palette.Text)
             when (test.phase) {
                 ButtonTestRun.Phase.WAITING -> {
                     Text("Press any button on the controller you want to test. Only that controller counts from then on.",

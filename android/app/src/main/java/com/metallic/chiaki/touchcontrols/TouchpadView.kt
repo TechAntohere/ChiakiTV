@@ -26,6 +26,10 @@ class TouchpadView @JvmOverloads constructor(
 		private const val BUTTON_HOLD_DELAY_MS = 500L
 	}
 
+	/** Taller than a real touchpad (the phone's): a finger lands at the same place on the pad, but then moves as far across it
+	 *  going up as going sideways. Otherwise a swipe up would be stretched over the whole height. */
+	var evenSwipes = false
+
 	private val haptics = ButtonHaptics(context)
 
 	private val drawableIdle: Drawable?
@@ -35,8 +39,8 @@ class TouchpadView @JvmOverloads constructor(
 
 	inner class Touch(
 		val stateId: UByte,
-		private val startX: Float,
-		private val startY: Float)
+		val startX: Float,
+		val startY: Float)
 	{
 		var lifted = false // will be true but touch still in list when only relevant for short touch
 		private var maxDist: Float = 0.0f
@@ -103,6 +107,14 @@ class TouchpadView @JvmOverloads constructor(
 		maxOf(0U.toUShort(), minOf((ControllerState.TOUCHPAD_HEIGHT - 1u).toUShort(),
 			(ControllerState.TOUCHPAD_HEIGHT.toFloat() * event.getY(index) / height.toFloat()).toUInt().toUShort()))
 
+	private fun touchY(event: MotionEvent, index: Int, touch: Touch): UShort
+	{
+		if(!evenSwipes) return touchY(event, index)
+		val from = ControllerState.TOUCHPAD_HEIGHT.toFloat() * touch.startY / height.toFloat()
+		val y = from + (event.getY(index) - touch.startY) * ControllerState.TOUCHPAD_WIDTH.toFloat() / width.toFloat()
+		return y.coerceIn(0f, ControllerState.TOUCHPAD_HEIGHT.toFloat() - 1f).toUInt().toUShort()
+	}
+
 	override fun onTouchEvent(event: MotionEvent): Boolean
 	{
 		when(event.actionMasked)
@@ -142,7 +154,7 @@ class TouchpadView @JvmOverloads constructor(
 					else
 					{
 						it.value.onMove(event.getX(index), event.getY(index))
-						acc || state.setTouchPos(it.value.stateId, touchX(event, index), touchY(event, index))
+						acc || state.setTouchPos(it.value.stateId, touchX(event, index), touchY(event, index, it.value))
 					}
 				}
 				if(changed)

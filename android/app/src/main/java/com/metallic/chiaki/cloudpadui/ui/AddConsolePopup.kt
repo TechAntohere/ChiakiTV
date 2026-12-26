@@ -1,5 +1,7 @@
 package com.metallic.chiaki.cloudpadui.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -90,21 +93,25 @@ fun AddConsolePopup(found: List<AddableConsole>, onClose: () -> Unit) {
             else -> linkPin(c)
         }
     }
+    var typed by remember { mutableStateOf(false) }     // the address was entered by hand: saved with the console
     var lastPsn by remember { mutableStateOf(false) }   // "Try again" repeats the way that was chosen
 
+    val phone = LocalPhone.current != null
+    val wide = LocalPhone.current?.wide == true   // a phone held sideways: the text beside the keys
     Box(Modifier.fillMaxSize().background(Color(0x99000000)).tap { }, contentAlignment = Alignment.Center) {
         Column(
-            Modifier.width(980.dp).background(Palette.Bg).padding(horizontal = 48.dp, vertical = 52.dp),
+            Modifier.popupCard(980.dp, 48.dp, 52.dp, phoneMax = if (wide && (step == Step.PIN || step == Step.IP)) 540.dp else 430.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // linking needs the PSN account id: say so up front instead of failing after the PIN
-            if (com.metallic.chiaki.cloudpadui.data.Accounts.accounts.isEmpty()) {
+            if (!com.metallic.chiaki.cloudpadui.data.Accounts.signedIn) {
                 val ok = remember { FocusRequester() }
                 LaunchedEffect(Unit) { runCatching { ok.requestFocus() } }
-                Title("Sign in first", "Consoles are linked to your PlayStation account. Open the side menu with the " +
+                Title("Sign in first", if (phone) "Consoles are linked to your PlayStation account. Tap your picture, then your name and Add account."
+                    else "Consoles are linked to your PlayStation account. Open the side menu with the " +
                     "PS button and choose your profile → Add account to sign in with a QR code.")
-                Spacer(Modifier.height(40.dp))
-                DialogButton("OK", primary = true, modifier = Modifier.width(240.dp).focusRequester(ok)) { onClose() }
+                Spacer(Modifier.height(byPhone(40.dp, 18.dp)))
+                DialogButton("OK", primary = true, modifier = byPhone(Modifier.width(240.dp), Modifier.fillMaxWidth()).focusRequester(ok)) { onClose() }
                 return@Column
             }
             // each step fades in over the last one
@@ -115,34 +122,39 @@ fun AddConsolePopup(found: List<AddableConsole>, onClose: () -> Unit) {
                         Step.PICK -> {
                             Title("Add a console", if (found.isEmpty()) "Looking for consoles on your network and PSN account…"
                                 else "Pick a console, or enter its IP address")
-                            Spacer(Modifier.height(44.dp))
+                            Spacer(Modifier.height(byPhone(44.dp, 16.dp)))
                             val first = remember { FocusRequester() }
                             LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
-                            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                                found.take(3).forEachIndexed { i, c ->
-                                    ConsoleChoice(
-                                        title = c.name,
-                                        sub = when {
-                                            c.host != null && c.psnDuid != null -> "On this network · PSN"
-                                            c.psnDuid != null -> "On your PSN account"
-                                            else -> "On this network"
-                                        },
-                                        icon = Ic.console(if (c.isPS5) "ps5" else "ps4"),
-                                        modifier = if (i == 0) Modifier.focusRequester(first) else Modifier
-                                    ) { link(c) }
-                                }
-                                ConsoleChoice("Enter IP address", "Manual setup", null, if (found.isEmpty()) Modifier.focusRequester(first) else Modifier) {
-                                    ip = ""; step = Step.IP
+                            // the consoles found, then the one to enter by hand
+                            val rows = (0..found.size).chunked(if (phone) found.size + 1 else 4)
+                            // a phone: one under the other. Else four to a row, scrolling from the third row on
+                            Column(if (!phone && rows.size > 2) Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()) else Modifier,
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                for (row in rows) Choices {
+                                    for (i in row) {
+                                        val at = if (i == 0) Modifier.focusRequester(first) else Modifier
+                                        val c = found.getOrNull(i)
+                                        if (c == null) ConsoleChoice("Enter IP address", "Manual setup", null, at) { ip = ""; step = Step.IP }
+                                        else ConsoleChoice(
+                                            title = c.name,
+                                            sub = when {
+                                                c.host != null && c.psnDuid != null -> "On this network · PSN"
+                                                c.psnDuid != null -> "On your PSN account"
+                                                else -> "On this network"
+                                            },
+                                            icon = Ic.console(if (c.isPS5) "ps5" else "ps4"), modifier = at
+                                        ) { typed = false; link(c) }
+                                    }
                                 }
                             }
                         }
                         Step.METHOD -> {
                             val c = target
                             Title("How do you want to link ${c?.name ?: "it"}?", "Found on your network and on your PSN account")
-                            Spacer(Modifier.height(44.dp))
+                            Spacer(Modifier.height(byPhone(44.dp, 16.dp)))
                             val first = remember { FocusRequester() }
                             LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
-                            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                            Choices {
                                 ConsoleChoice("Through PSN", "No PIN. The console must be signed in to PSN with Remote Play on",
                                     Ic.console(if (c?.isPS5 != false) "ps5" else "ps4"), Modifier.focusRequester(first), width = 320, subLines = 3) {
                                     if (c != null) { lastPsn = true; linkPsn(c) }
@@ -154,43 +166,49 @@ fun AddConsolePopup(found: List<AddableConsole>, onClose: () -> Unit) {
                             }
                         }
                         Step.IP -> {
+                            BesideKeys(wide, {
                             Title("Enter the IP address", "Find it on the console: Settings › Network › Connection Status")
-                            Spacer(Modifier.height(36.dp))
+                            Spacer(Modifier.height(byPhone(36.dp, 16.dp)))
                             EntryField(ip.ifEmpty { "192.168.0.…" }, placeholder = ip.isEmpty(), width = 420)
-                            Spacer(Modifier.height(18.dp))
-                            Row(Modifier.width(300.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Spacer(Modifier.height(byPhone(18.dp, 12.dp)))
+                            Row(byPhone(Modifier.width(300.dp), Modifier.fillMaxWidth()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 // the console tags' glyphs, and the chosen one stays marked when focus moves to the number pad
                                 DialogButton("PS5", primary = ipPs5, modifier = Modifier.weight(1f), icon = Ic.platform("PS5"), selected = ipPs5) { ipPs5 = true }
                                 DialogButton("PS4", primary = !ipPs5, modifier = Modifier.weight(1f), icon = Ic.platform("PS4"), selected = !ipPs5) { ipPs5 = false }
                             }
-                            Spacer(Modifier.height(18.dp))
+                            if (!wide) Spacer(Modifier.height(byPhone(18.dp, 12.dp)))
+                            }) {
                             NumberPad(extra = ".", onDigit = { if (ip.length < 15) ip += it }, onBack = { ip = ip.dropLast(1) }) {
                                 if (ip.count { it == '.' } == 3 && ip.last().isDigit()) {
-                                    target = AddableConsole(if (ipPs5) "PS5" else "PS4", ipPs5, ip, null); pin = ""; step = Step.PIN
+                                    target = AddableConsole(if (ipPs5) "PS5" else "PS4", ipPs5, ip, null); typed = true; pin = ""; step = Step.PIN
                                 }
+                            }
                             }
                         }
                         Step.PIN -> {
                             val c = target
+                            BesideKeys(wide, {
                             Title("Enter the PIN",
                                 if (c?.isPS5 != false) "On the PS5: Settings › System › Remote Play › Link Device"
                                 else "On the PS4: Settings › Remote Play Connection Settings › Add Device")
-                            Spacer(Modifier.height(36.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Spacer(Modifier.height(byPhone(36.dp, 16.dp)))
+                            Row(horizontalArrangement = Arrangement.spacedBy(byPhone(10.dp, 6.dp))) {
                                 repeat(8) { i ->
                                     Box(
-                                        Modifier.width(54.dp).height(66.dp).clip(RoundedCornerShape(10.dp))
+                                        (if (phone) Modifier.weight(1f).height(42.dp) else Modifier.width(54.dp).height(66.dp)).clip(RoundedCornerShape(byPhone(10.dp, 8.dp)))
                                             .background(if (i == pin.length) Color(0xFF34353B) else Palette.Card),
                                         contentAlignment = Alignment.Center
-                                    ) { Text(pin.getOrNull(i)?.toString() ?: "", style = MaterialTheme.typography.headlineMedium, color = Palette.Text) }
+                                    ) { Text(pin.getOrNull(i)?.toString() ?: "", style = if (phone) phoneText(20f, 26f, 500) else MaterialTheme.typography.headlineMedium, color = Palette.Text) }
                                 }
                             }
-                            Spacer(Modifier.height(28.dp))
+                            if (!wide) Spacer(Modifier.height(byPhone(28.dp, 14.dp)))
+                            }) {
                             NumberPad(extra = null, onDigit = {
                                 if (pin.length < 8) pin += it
-                                if (pin.length == 8 && c?.host != null) { linker.startLan(c.name, c.host, c.isPS5, pin); step = Step.STATUS }
+                                if (pin.length == 8 && c?.host != null) { linker.startLan(c.name, c.host, c.isPS5, pin, typed); step = Step.STATUS }
                             }, onBack = { pin = pin.dropLast(1) }) {
-                                if (pin.length == 8 && c?.host != null) { linker.startLan(c.name, c.host, c.isPS5, pin); step = Step.STATUS }
+                                if (pin.length == 8 && c?.host != null) { linker.startLan(c.name, c.host, c.isPS5, pin, typed); step = Step.STATUS }
+                            }
                             }
                         }
                         Step.STATUS -> {
@@ -200,13 +218,13 @@ fun AddConsolePopup(found: List<AddableConsole>, onClose: () -> Unit) {
                             when (s) {
                                 is ConsoleLinker.State.Done -> {
                                     Title("${s.nickname} is ready", "You'll find it on the Remote Play tab")
-                                    Spacer(Modifier.height(40.dp))
-                                    DialogButton("Done", primary = true, modifier = Modifier.width(240.dp).focusRequester(first)) { onClose() }
+                                    Spacer(Modifier.height(byPhone(40.dp, 18.dp)))
+                                    DialogButton("Done", primary = true, modifier = byPhone(Modifier.width(240.dp), Modifier.fillMaxWidth()).focusRequester(first)) { onClose() }
                                 }
                                 is ConsoleLinker.State.Failed -> {
                                     Title("Couldn't link the console", s.message)
-                                    Spacer(Modifier.height(40.dp))
-                                    Row(Modifier.width(480.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    Spacer(Modifier.height(byPhone(40.dp, 18.dp)))
+                                    Row(byPhone(Modifier.width(480.dp), Modifier.fillMaxWidth()), horizontalArrangement = Arrangement.spacedBy(byPhone(16.dp, 0.dp))) {
                                         DialogButton("Try again", primary = true, modifier = Modifier.weight(1f).focusRequester(first)) {
                                             val c = target
                                             linker.reset()
@@ -221,8 +239,8 @@ fun AddConsolePopup(found: List<AddableConsole>, onClose: () -> Unit) {
                                 }
                                 is ConsoleLinker.State.Working -> {
                                     Title(s.message, "Keep the console on and connected")
-                                    Spacer(Modifier.height(40.dp))
-                                    DialogButton("Cancel", primary = false, modifier = Modifier.width(240.dp).focusRequester(first)) { linker.reset(); step = Step.PICK }
+                                    Spacer(Modifier.height(byPhone(40.dp, 18.dp)))
+                                    DialogButton("Cancel", primary = false, modifier = byPhone(Modifier.width(240.dp), Modifier.fillMaxWidth()).focusRequester(first)) { linker.reset(); step = Step.PICK }
                                 }
                                 ConsoleLinker.State.Idle -> Title("Linking…", "")
                             }
@@ -235,8 +253,28 @@ fun AddConsolePopup(found: List<AddableConsole>, onClose: () -> Unit) {
     }
 }
 
+/** The ways to go on: side by side, or one under the other on a phone. */
+@Composable
+private fun Choices(content: @Composable () -> Unit) {
+    if (LocalPhone.current == null) Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) { content() }
+    else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+}
+
+/** [text] over [keys]; on a phone held sideways ([wide]) next to them. */
+@Composable
+private fun BesideKeys(wide: Boolean, text: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit, keys: @Composable () -> Unit) {
+    if (wide) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, content = text); keys()
+    } else { Column(horizontalAlignment = Alignment.CenterHorizontally, content = text); keys() }
+}
+
 @Composable
 private fun Title(title: String, sub: String) {
+    if (LocalPhone.current != null) {
+        Text(title, style = phoneText(20f, 27f, 500).copy(textAlign = TextAlign.Center))
+        if (sub.isNotBlank()) Text(sub, Modifier.padding(top = 5.dp), style = phoneText(14f, 20f, 400, Color(0xFFC4C7CC)).copy(textAlign = TextAlign.Center))
+        return
+    }
     Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.W600, color = Palette.Text,
         textAlign = TextAlign.Center)
     if (sub.isNotBlank()) {
@@ -248,9 +286,9 @@ private fun Title(title: String, sub: String) {
 @Composable
 private fun EntryField(text: String, placeholder: Boolean, width: Int) {
     Box(
-        Modifier.width(width.dp).height(60.dp).clip(RoundedCornerShape(10.dp)).background(Palette.Card),
+        byPhone(Modifier.width(width.dp).height(60.dp), Modifier.fillMaxWidth().height(48.dp)).clip(RoundedCornerShape(10.dp)).background(Palette.Card),
         contentAlignment = Alignment.Center
-    ) { Text(text, style = MaterialTheme.typography.headlineSmall, color = if (placeholder) Palette.Muted else Palette.Text) }
+    ) { Text(text, style = if (LocalPhone.current != null) phoneText(18f, 24f, 500) else MaterialTheme.typography.headlineSmall, color = if (placeholder) Palette.Muted else Palette.Text) }
 }
 
 /** 3 x 4 number pad in the keyboard's style; [extra] is the bottom-left key ("." for IPs), else backspace. */
@@ -258,28 +296,44 @@ private fun EntryField(text: String, placeholder: Boolean, width: Int) {
 internal fun NumberPad(extra: String?, onDigit: (String) -> Unit, onBack: () -> Unit, onOk: () -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val keyW = byPhone(100.dp, if (LocalPhone.current?.wide == true) 62.dp else 90.dp)
+    val gap = byPhone(6.dp, 2.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
         listOf("123", "456", "789").forEachIndexed { r, row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                 row.forEachIndexed { c, d ->
-                    Key(d.toString(), width = 100.dp, fontSize = 22, modifier = if (r == 0 && c == 0) Modifier.focusRequester(first) else Modifier) { onDigit(d.toString()) }
+                    Key(d.toString(), width = keyW, fontSize = 22, modifier = if (r == 0 && c == 0) Modifier.focusRequester(first) else Modifier) { onDigit(d.toString()) }
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (extra != null) Key(extra, width = 100.dp, fontSize = 22) { onDigit(extra) }
-            else Key("⌫", width = 100.dp, fontSize = 20) { onBack() }
-            Key("0", width = 100.dp, fontSize = 22) { onDigit("0") }
-            if (extra != null) Key("⌫", width = 100.dp, fontSize = 20) { onBack() }
-            else Key("OK", width = 100.dp, fontSize = 17, primary = true) { onOk() }
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            if (extra != null) Key(extra, width = keyW, fontSize = 22) { onDigit(extra) }
+            else Key("⌫", width = keyW, fontSize = 20) { onBack() }
+            Key("0", width = keyW, fontSize = 22) { onDigit("0") }
+            if (extra != null) Key("⌫", width = keyW, fontSize = 20) { onBack() }
+            else Key("OK", width = keyW, fontSize = 17, primary = true) { onOk() }
         }
-        if (extra != null) DialogButton("Next", primary = true, modifier = Modifier.width(318.dp)) { onOk() }
+        if (extra != null) DialogButton("Next", primary = true, modifier = Modifier.width(byPhone(318.dp, keyW * 3 + 22.dp))) { onOk() }
     }
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun ConsoleChoice(title: String, sub: String, icon: Int?, modifier: Modifier = Modifier, width: Int = 200, subLines: Int = 1, onClick: () -> Unit) {
+    if (LocalPhone.current != null) {
+        PhoneTap(onClick, modifier.fillMaxWidth(), corner = 14.dp, label = title, align = Alignment.CenterStart) { down ->
+            Box(Modifier.matchParentSize().clip(RoundedCornerShape(14.dp)).background(if (down) Color(0xFF2B2C32) else Palette.Card).phoneEdge(14.dp))
+            Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Icon(painterResource(icon ?: com.pylux.stream.R.drawable.ic_add), null, Modifier.size(28.dp), tint = Color.White)
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = phoneText(15f, 20f, 500), maxLines = 1)
+                    Text(sub, style = phoneText(12.5f, 17f, 400, Palette.Text2), maxLines = subLines + 1)
+                }
+                Icon(painterResource(Ic.chevronRight), null, Modifier.size(13.dp), tint = Palette.Text2)
+            }
+        }
+        return
+    }
     var focused by remember { mutableStateOf(false) }
     Box(contentAlignment = Alignment.Center) {
         Surface(

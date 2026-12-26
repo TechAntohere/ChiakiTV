@@ -46,6 +46,7 @@ internal object StreamMenuTip {
         PS("Press PS to open the stream menu", "Close the stream, picture quality, controllers and more"),
         PS_TWICE("Press PS twice to open the stream menu", "One press goes to the console"),
         REMOTE("Press Back on the remote to open the stream menu", "Close the stream, picture quality, controllers and more"),
+        ON_SCREEN("Tap the PS button to open the stream menu", "Close the stream, picture quality, controllers and more"),
         TOUCH("Swipe in from the side to open the stream menu", "Close the stream, picture quality, controllers and more"),
     }
 
@@ -69,12 +70,12 @@ internal object StreamMenuTip {
 internal fun StreamMenuTipCard(modifier: Modifier = Modifier, onClose: () -> Unit) {
     AnimatedVisibility(
         visible = StreamMenuTip.shown,
-        modifier = modifier.padding(bottom = 40.dp),
+        modifier = modifier.padding(horizontal = byPhone(0.dp, 20.dp)).padding(bottom = byPhone(40.dp, 22.dp)),
         enter = slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(260)),
         exit = slideOutVertically(tween(280, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(240))
     ) {
         val how = StreamMenuTip.how
-        val touch = how == StreamMenuTip.How.TOUCH
+        val touch = how == StreamMenuTip.How.TOUCH || how == StreamMenuTip.How.ON_SCREEN
         Row(
             Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.Card).tap(onClose).padding(horizontal = 20.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -87,16 +88,16 @@ internal fun StreamMenuTipCard(modifier: Modifier = Modifier, onClose: () -> Uni
                     }
                 }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(how.title, fontSize = 16.sp, fontWeight = FontWeight.W500, color = Palette.Text, maxLines = 1)
-                Text(how.sub, fontSize = 13.sp, color = Palette.Text2, maxLines = 1)
-                StreamMenuTip.hint?.let { Text(it, fontSize = 13.sp, color = Palette.Text2, maxLines = 1) }
+                Text(how.title, fontSize = byPhone(16.sp, 14.5.sp), fontWeight = FontWeight.W500, color = Palette.Text, maxLines = 1)
+                Text(how.sub, fontSize = byPhone(13.sp, 12.sp), color = Palette.Text2, maxLines = 1)
+                StreamMenuTip.hint?.let { Text(it, fontSize = byPhone(13.sp, 12.sp), color = Palette.Text2, maxLines = 1) }
             }
             Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (how) {
                     StreamMenuTip.How.PS, StreamMenuTip.How.PS_TWICE ->
                         TipChip { Icon(painterResource(Ic.psCross), null, Modifier.size(16.dp), tint = Palette.Text) }
                     StreamMenuTip.How.REMOTE -> TipChip { Text("OK", fontSize = 13.sp, fontWeight = FontWeight.W700, color = Palette.Text) }
-                    StreamMenuTip.How.TOUCH -> Unit
+                    StreamMenuTip.How.TOUCH, StreamMenuTip.How.ON_SCREEN -> Unit
                 }
                 Text(if (touch) "Tap to close" else "Got it", fontSize = 14.sp, color = Palette.Text2, maxLines = 1)
             }
